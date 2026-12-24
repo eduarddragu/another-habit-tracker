@@ -86,7 +86,7 @@ data class Entry(
   val score: Int? = null,
   val minutes: Int? = null,
   val note: String = "",
-  /** Free text: other topics studied in the same session. */
+  /** Other topics studied in the same session, as ids joined by commas (see extraTopicIds). */
   val extraTopics: String = "",
   /**
    * Course, certification or book the session belongs to, if any. For a reading habit (see domain

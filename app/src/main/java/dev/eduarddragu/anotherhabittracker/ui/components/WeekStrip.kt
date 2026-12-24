@@ -163,10 +163,10 @@ fun RollingNumber(value: Int, style: TextStyle, color: Color, modifier: Modifier
 
 /**
  * How far each DM Sans digit's visible left edge sits from the start of its box, in ems (read from the
- * font at the weight Numerals uses). The "1" counts its stem rather than the tip of its flag, which is
- * what the eye lines up.
+ * font at the weight Numerals uses). The "1" sits halfway between its flag and its stem: lined up by the
+ * stem the flag hangs into the margin, lined up by the flag it looks indented.
  */
-private val DIGIT_START = floatArrayOf(0.046f, 0.12f, 0.054f, 0.049f, 0.043f, 0.065f, 0.051f, 0.028f, 0.061f, 0.060f)
+private val DIGIT_START = floatArrayOf(0.046f, 0.08f, 0.054f, 0.049f, 0.043f, 0.065f, 0.051f, 0.028f, 0.061f, 0.060f)
 
 /**
  * Pulls a number left by its first digit's empty side, so a big number lines up with the text under it

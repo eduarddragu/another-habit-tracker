@@ -570,7 +570,7 @@ private fun HabitCard(status: HabitStatus, now: LocalTime, curriculum: Curriculu
   val practice = if (pick == null && Practices.appliesTo(status.habit.name, status.habit.linkedPackage)) Practices.forDay(status.today) else null
   // Reading: the book on the go is the title, and its line of the day the detail.
   val shelf = status.books
-  val book = remember(shelf, status.today, status.doneToday) { shelf?.let { Books.day(it, status.today, status.doneToday, suggestedMinutes(status)) } }
+  val book = remember(shelf, status.today, status.doneToday, status.summary.daysOff) { shelf?.let { Books.day(it, status.today, status.doneToday, suggestedMinutes(status), status.summary.daysOff) } }
   val bookTitle = book?.title?.takeIf { pick == null && practice == null }
   // Chores: today's motto, and the state the check to start with asks for.
   val chores = if (pick == null && practice == null && shelf == null && Chores.appliesTo(status.habit.kind, status.habit.name, status.habit.icon)) Chores.day(status.today) else null

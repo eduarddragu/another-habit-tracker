@@ -198,6 +198,8 @@ fun LogScreen(
   // A day asked for from the habit's page (yesterday, or a frozen day) is fixed; otherwise it's today.
   // There is no switch in the form: logging for another day starts from that day on the habit's page.
   val fixedDay = onDay?.takeIf { !editing }?.let(LocalDate::ofEpochDay)?.takeIf { it != LocalDate.ofEpochDay(openedOn) }
+  // What a new log counts for, named against the real today: a form left open overnight says yesterday.
+  val logDay = fixedDay ?: LocalDate.ofEpochDay(openedOn)
   var score by rememberSaveable { mutableStateOf<Int?>(null) }
   // A new log starts on the habit's usual length, so the common case is one tap on Save.
   var minutes by rememberSaveable { mutableStateOf(prefillMinutes ?: SessionTimer.defaultMinutes(habit.kind, habit.sessionMinutes).takeIf { !editing }) }
@@ -265,8 +267,8 @@ fun LogScreen(
 
   // No haptic here: the confirmation lands with the square filling in, on the screen underneath.
   fun save() {
-    val today = LocalDate.ofEpochDay(openedOn)
-    val day = fixedDay ?: today
+    val today = app.repository.today()
+    val day = logDay
     val entry =
       Entry(
         habitId = habit.id,
@@ -308,9 +310,9 @@ fun LogScreen(
           Text(
             when {
               editing -> "FOR " + (editDay?.let { LocalDate.ofEpochDay(it).format(EDIT_DAY_FORMAT).uppercase() } ?: "")
-              fixedDay == LocalDate.ofEpochDay(openedOn).minusDays(1) -> "FOR YESTERDAY"
-              fixedDay != null -> "FOR " + fixedDay.format(EDIT_DAY_FORMAT).uppercase()
-              else -> "FOR TODAY"
+              logDay == current.today -> "FOR TODAY"
+              logDay == current.today.minusDays(1) -> "FOR YESTERDAY"
+              else -> "FOR " + logDay.format(EDIT_DAY_FORMAT).uppercase()
             },
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -338,7 +340,8 @@ fun LogScreen(
           // Once a score is picked, what it does to the topic: the picker's rules in one line.
           AnimatedContent(targetState = score, transitionSpec = { fadeThrough() }, label = "score meaning") { picked ->
             if (picked == null) {
-              Row {
+              // As tall as the line that replaces it, so picking a score moves nothing below.
+              Row(Modifier.heightIn(min = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("DIDN'T GET IT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                 Text("COULD TEACH IT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               }
@@ -475,7 +478,7 @@ fun LogScreen(
         }
       }
 
-      if (current.canFreezeToday && !editing && fixedDay == null) {
+      if (current.canFreezeToday && !editing && logDay == current.today) {
         TextAction(
           "Freeze today instead (once a week)",
           onClick = { viewModel.freezeToday(LocalDate.ofEpochDay(openedOn)) { id -> if (id != null) onDoneUndoable("Today is frozen.") { viewModel.unfreeze(id) } else onDone("Freeze not available.") } },

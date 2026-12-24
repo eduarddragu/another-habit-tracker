@@ -176,6 +176,7 @@ fun SessionCard(
   val counted = phase == SessionPhase.FINISHED && minutesToLog != null
   DayCard(done = counted, modifier = modifier.clip(MaterialTheme.shapes.large).clickable(onClickLabel = "Open ${session.habitName}") { onOpen(session.habitId) }) {
     val state = when {
+      phase == SessionPhase.PAUSED -> "PAUSED"
       phase != SessionPhase.FINISHED -> "NOW"
       counted -> "DONE"
       else -> "TOO SHORT"
@@ -188,7 +189,7 @@ fun SessionCard(
     val practice = if (topic == null && habit != null && Practices.appliesTo(habit.name, habit.linkedPackage)) Practices.forDay(session.day) else null
     val chores = if (topic == null && practice == null && habit != null && Chores.appliesTo(habit.kind, habit.name, habit.icon)) Chores.day(session.day) else null
     val shelf = status?.books?.takeIf { topic == null && practice == null && chores == null }
-    val book = remember(shelf, session.day) { shelf?.let { Books.day(it, session.day, status.doneToday, suggestedMinutes(status)) } }
+    val book = remember(shelf, session.day) { shelf?.let { Books.day(it, session.day, status.doneToday, suggestedMinutes(status), status.summary.daysOff) } }
     Text(topic?.title ?: practice?.title ?: chores?.motto ?: shelf?.current?.title ?: (habit?.name ?: "Session"), style = MaterialTheme.typography.headlineSmall)
     val steps = topic?.hints ?: practice?.steps ?: chores?.checks?.map { it.check }
     steps?.takeIf { it.isNotEmpty() }?.let { NumberedSteps(it, startDelay = 120L) }
@@ -214,7 +215,8 @@ fun SessionCard(
         SessionPhase.FINISHED -> {
           val minutes = minutesToLog
           if (minutes != null) Button(onClick = { onLog(session.habitId, minutes, session.day.toEpochDay()) }, shape = MaterialTheme.shapes.medium) { Text("Log $minutes min") }
-          TextAction("+5 min", onClick = { Sessions.extend(app) }, modifier = Modifier.padding(horizontal = 12.dp))
+          // Too short to log, there is no button before it: flush with the card's text.
+          TextAction("+5 min", onClick = { Sessions.extend(app) }, modifier = Modifier.padding(start = if (minutes != null) 12.dp else 0.dp, end = 12.dp))
           TextAction("Discard", onClick = onDiscard)
         }
       }

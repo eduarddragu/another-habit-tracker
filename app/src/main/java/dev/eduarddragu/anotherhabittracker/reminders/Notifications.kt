@@ -328,8 +328,10 @@ object Notifications {
     }
   }
 
-  /** Reminders are about a single day: at midnight whatever is still up is stale. */
-  /** Clears every reminder up, or only those posted before [postedBefore] (epoch millis). */
+  /**
+   * Clears every reminder up, or only those posted before [postedBefore] (epoch millis): reminders are
+   * about a single day, and at midnight whatever is still up is stale.
+   */
   fun dismissAll(context: Context, postedBefore: Long = Long.MAX_VALUE) {
     val manager = context.getSystemService(NotificationManager::class.java)
     manager.activeNotifications.filter { it.notification.channelId in REMINDER_CHANNELS && it.postTime < postedBefore }.forEach { manager.cancel(it.tag, it.id) }

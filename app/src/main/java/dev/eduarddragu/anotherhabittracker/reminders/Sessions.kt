@@ -121,9 +121,9 @@ object Sessions {
       SessionPhase.FINISHED ->
         if (before?.finishedAt == null) {
           Notifications.dismissSession(app)
-          // Ended by hand in extra time: the time-up chime already rang. Ended by the cap, it rings.
+          // Ended by hand, before its time or in extra time: he knows, no chime. Ended by the cap, it rings.
           // A session from an earlier day (forgotten past midnight) ends without waking anyone.
-          Notifications.showSessionEnd(app, after, topic, now, silent = quiet || before?.phase(now) == SessionPhase.OVERTIME || after.day < app.repository.today())
+          Notifications.showSessionEnd(app, after, topic, now, silent = quiet || before?.phase(now) != SessionPhase.FINISHED || after.day < app.repository.today())
         }
     }
   }

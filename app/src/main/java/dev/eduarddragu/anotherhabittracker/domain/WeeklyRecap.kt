@@ -4,8 +4,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 
-/** One habit's week, as the recap needs it. */
-/** [since]: the habit's first day with anything logged; the days before it aren't missed ones. */
+/** One habit's week, as the recap needs it. [since]: its first day with anything logged; the days before it aren't missed ones. */
 data class RecapHabit(val name: String, val kind: HabitKind, val records: List<LogRecord>, val streak: Int, val since: LocalDate? = null)
 
 data class RecapText(val title: String, val body: String)
@@ -85,18 +84,8 @@ object WeeklyRecap {
     return RecapText(title, lines.joinToString("\n"))
   }
 
-  private fun formatMinutes(minutes: Int): String {
-    val hours = minutes / 60
-    val rest = minutes % 60
-    return when {
-      hours == 0 -> "$rest min"
-      rest == 0 -> "${hours}h"
-      else -> "${hours}h ${rest}m"
-    }
-  }
-
-  private val perfect = listOf("Every day. Show-off.", "A clean week. Do it again.", "Seven for seven. Annoyingly consistent.")
+  private val perfect = listOf("Every day. Show-off.", "A clean week. Do it again.", "Full marks. Annoyingly consistent.")
   private val good = listOf("A solid week.", "Most days showed up. Good.", "Not perfect, clearly not lazy.")
   private val mixed = listOf("Half a week. The other half is next week's problem.", "Some days yes, some days no. Pick yes.")
-  private val rough = listOf("Rough week. A new one starts tomorrow.", "That week happened. Monday doesn't care.")
+  private val rough = listOf("Rough week. A new one starts today.", "That week happened. Monday doesn't care.")
 }
