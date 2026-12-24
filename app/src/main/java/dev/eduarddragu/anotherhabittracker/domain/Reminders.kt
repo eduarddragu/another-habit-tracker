@@ -98,7 +98,7 @@ object ReminderMessages {
       "Friendly reminder (for now): %s.",
       "{Minutes}. One sitting. %s. Go.",
       "Bruh. Keep {minutes} of tonight for %s.",
-      "Work's done. Before the evening fills up: %s.",
+      "Before the evening fills up: %s.",
     )
   private val studyPushes =
     listOf(

@@ -3,6 +3,8 @@ package dev.eduarddragu.anotherhabittracker.ui.detail
 import dev.eduarddragu.anotherhabittracker.data.reminderTimesOn
 import java.time.LocalTime
 import dev.eduarddragu.anotherhabittracker.domain.Motivation
+import dev.eduarddragu.anotherhabittracker.domain.formatDuration
+import dev.eduarddragu.anotherhabittracker.domain.formatMinutes
 import dev.eduarddragu.anotherhabittracker.domain.formatTime
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -30,6 +32,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -122,8 +125,6 @@ import dev.eduarddragu.anotherhabittracker.ui.home.suggestedMinutes
 import dev.eduarddragu.anotherhabittracker.ui.home.SessionLabel
 import dev.eduarddragu.anotherhabittracker.ui.home.startSession
 import dev.eduarddragu.anotherhabittracker.ui.components.WeekStrip
-import dev.eduarddragu.anotherhabittracker.ui.components.formatDuration
-import dev.eduarddragu.anotherhabittracker.ui.components.formatMinutes
 import dev.eduarddragu.anotherhabittracker.ui.components.gutter
 import dev.eduarddragu.anotherhabittracker.ui.components.rememberArrival
 import dev.eduarddragu.anotherhabittracker.ui.components.rememberCommit
@@ -221,6 +222,9 @@ fun HabitDetailScreen(
   // slower, from further down.
   val arrival = rememberArrival(6, delayOf = { ARRIVAL_DELAYS[it] }, durationOf = { if (it == 2) 720 else 520 })
 
+  // One session at a time: nothing to start while one is on.
+  val onStart: ((Int) -> Unit)? = if (session == null) { minutes -> startSession(app, status, minutes); onSessionStarted() } else null
+
   // Vertical padding only: the year heatmap runs edge to edge, everything else sits in the gutter.
   // Order: where the habit stands (streak), what to do now (topic or Log), then the numbers and history.
   LazyColumn(modifier, contentPadding = screenPadding(horizontal = 0.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -230,7 +234,8 @@ fun HabitDetailScreen(
       // Settings belong to the habit, not to today's topic, so they sit with the title.
       Row(Modifier.gutter().rise(arrival[0], 16.dp), verticalAlignment = Alignment.Bottom) {
         ScreenTitle("Habit", status.habit.name, Modifier.weight(1f), icon = status.habit.resolvedIcon)
-        IconButton(onClick = onSettings) { Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        // Its 12dp of touch padding goes past the gutter, so the icon itself sits flush right.
+        IconButton(onClick = onSettings, modifier = Modifier.offset(x = 12.dp)) { Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
       }
     }
     item(key = "streak") {
@@ -253,7 +258,7 @@ fun HabitDetailScreen(
           onSettings = onSettings,
           onKeepGoing = viewModel::keepGoing,
           onCurriculum = onCurriculum,
-          onStart = if (session == null) { minutes -> startSession(app, status, minutes); onSessionStarted() } else null,
+          onStart = onStart,
           session = ownSession,
           now = clock,
           onEndSession = { Sessions.end(app) },
@@ -267,26 +272,26 @@ fun HabitDetailScreen(
     // Reading gets the book on the go, and a line about where it stands.
     val shelf = status.books
     if (practice != null) {
-      item(key = "practice") { TodaysPractice(status, practice, onLog = onLog, onStart = if (session == null) { minutes -> startSession(app, status, minutes); onSessionStarted() } else null, modifier = Modifier.gutter().rise(arrival[2], 32.dp)) }
+      item(key = "practice") { TodaysPractice(status, practice, onLog = onLog, onStart = onStart, modifier = Modifier.gutter().rise(arrival[2], 32.dp)) }
     } else if (shelf != null) {
       item(key = "book") {
-        val book = remember(shelf, status.today, status.doneToday) { Books.day(shelf, status.today, status.doneToday, suggestedMinutes(status)) }
-        TodaysBook(status, book, onLog = onLog, onStart = if (session == null) { minutes -> startSession(app, status, minutes); onSessionStarted() } else null, modifier = Modifier.gutter().rise(arrival[2], 32.dp))
+        val book = remember(shelf, status.today, status.doneToday, status.summary.daysOff) { Books.day(shelf, status.today, status.doneToday, suggestedMinutes(status), status.summary.daysOff) }
+        TodaysBook(status, book, onLog = onLog, onStart = onStart, modifier = Modifier.gutter().rise(arrival[2], 32.dp))
       }
     } else if (!study && Chores.appliesTo(status.habit.kind, status.habit.name, status.habit.icon)) {
-      item(key = "chores") { TodaysChores(status, Chores.day(status.today), onLog = onLog, onStart = if (session == null) { minutes -> startSession(app, status, minutes); onSessionStarted() } else null, modifier = Modifier.gutter().rise(arrival[2], 32.dp)) }
+      item(key = "chores") { TodaysChores(status, Chores.day(status.today), onLog = onLog, onStart = onStart, modifier = Modifier.gutter().rise(arrival[2], 32.dp)) }
     } else if (!study) {
-      item(key = "today") { TodaysHabit(status, onLog = onLog, onStart = if (session == null) { minutes -> startSession(app, status, minutes); onSessionStarted() } else null, modifier = Modifier.gutter().rise(arrival[2], 32.dp)) }
+      item(key = "today") { TodaysHabit(status, onLog = onLog, onStart = onStart, modifier = Modifier.gutter().rise(arrival[2], 32.dp)) }
     } else if (status.habit.linkedPackage != null) {
       item(key = "actions") {
         FlowRow(Modifier.gutter().rise(arrival[3], 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          if (!study) LogButton(status.doneToday, onLog)
           OpenLinkedAppButton(status.habit.linkedPackage)
         }
       }
     }
-    // No numbers before there is something to count: a row of zeros only says the app is new.
-    if (status.recent.isNotEmpty()) item(key = "stats") { StatRow(status, Modifier.gutter().rise(arrival[4], 16.dp)) }
+    // No numbers without something to count in their 30 days: "0/30" on a new habit or after a long time
+    // off only reads as a verdict.
+    if (status.stats.daysLast30 > 0) item(key = "stats") { StatRow(status, Modifier.gutter().rise(arrival[4], 16.dp)) }
     if (Heatmap.worthShowing(status.today, status.since)) item(key = "heatmap") { YearHeatmap(status, Modifier.rise(arrival[4], 16.dp)) }
     if (shelf != null && (shelf.current != null || shelf.finished.isNotEmpty())) {
       item(key = "books") {
@@ -348,7 +353,7 @@ fun HabitDetailScreen(
     AlertDialog(
       onDismissRequest = { removingFreeze = null },
       title = { Text("This day is frozen") },
-      text = { Text("Did it after all? Log the session and the freeze goes back to this week. Removing the freeze makes the day missed again.") },
+      text = { Text("Did it after all? Log the session and that week gets its freeze back. Removing the freeze makes the day missed again.") },
       confirmButton = {
         TextButton(
           onClick = {
@@ -420,7 +425,7 @@ private fun StreakBlock(status: HabitStatus, commit: CommitPlayback, onFreezeYes
     // saving, only a way to log a session done on it.
     if (status.summary.yesterdayEmpty) {
       Row(Modifier.fillMaxWidth()) {
-        Text(if (status.summary.yesterdayOff) "Did it yesterday?" else "Missed yesterday.", style = MaterialTheme.typography.bodyMedium, color = colors.primary, modifier = Modifier.weight(1f).alignByBaseline())
+        Text(if (status.summary.yesterdayOff) "Did it yesterday?" else "Missed yesterday.", style = MaterialTheme.typography.bodyMedium, color = if (status.summary.yesterdayOff) colors.onSurfaceVariant else colors.primary, modifier = Modifier.weight(1f).alignByBaseline())
         TextAction("Log it", onClick = onLogYesterday, modifier = Modifier.alignByBaseline())
         if (status.summary.canFreezeYesterday) {
           Spacer(Modifier.width(20.dp))
@@ -431,8 +436,22 @@ private fun StreakBlock(status: HabitStatus, commit: CommitPlayback, onFreezeYes
   }
 }
 
-/** Meditation's counterpart to today's topic: a small practice for today's session, in three steps. */
+/** What a day's card offers, the same on every habit but study: log it, open its app, start a session. */
 @OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DayActions(status: HabitStatus, onLog: () -> Unit, onStart: ((Int) -> Unit)?) {
+  FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+    LogButton(status.doneToday, onLog)
+    OpenLinkedAppButton(status.habit.linkedPackage)
+    if (onStart != null && !status.doneToday) {
+      val minutes = suggestedMinutes(status)
+      // A text action after the buttons, set off by the same 20dp as other actions on one line.
+      TextAction("Start $minutes min", onClick = { onStart(minutes) }, modifier = Modifier.padding(start = 12.dp))
+    }
+  }
+}
+
+/** Meditation's counterpart to today's topic: a small practice for today's session, in three steps. */
 @Composable
 private fun TodaysPractice(status: HabitStatus, practice: Practice, onLog: () -> Unit, onStart: ((Int) -> Unit)?, modifier: Modifier = Modifier) {
   DayCard(status.doneToday, modifier) {
@@ -440,15 +459,7 @@ private fun TodaysPractice(status: HabitStatus, practice: Practice, onLog: () ->
     CardLabel(lead = listOf("PRACTICE"), state = if (status.doneToday) "DONE" else "TODAY")
     Text(practice.title, style = MaterialTheme.typography.headlineSmall)
     NumberedSteps(practice.steps, startDelay = 560L)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-      LogButton(status.doneToday, onLog)
-      OpenLinkedAppButton(status.habit.linkedPackage)
-      if (onStart != null && !status.doneToday) {
-        val minutes = suggestedMinutes(status)
-        // A text action after the buttons, set off by the same 20dp as other actions on one line.
-        TextAction("Start $minutes min", onClick = { onStart(minutes) }, modifier = Modifier.padding(start = 12.dp))
-      }
-    }
+    DayActions(status, onLog, onStart)
   }
 }
 
@@ -456,21 +467,13 @@ private fun TodaysPractice(status: HabitStatus, practice: Practice, onLog: () ->
  * Chores' counterpart to today's practice: the day's motto as the title, then every check in today's
  * order (the first is where to start), the state the place should be in. Any time spent counts.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TodaysChores(status: HabitStatus, chores: ChoresDay, onLog: () -> Unit, onStart: ((Int) -> Unit)?, modifier: Modifier = Modifier) {
   DayCard(status.doneToday, modifier) {
     CardLabel(lead = listOf("CHORES"), state = if (status.doneToday) "DONE" else "TODAY")
     Text(chores.motto, style = MaterialTheme.typography.headlineSmall)
     NumberedSteps(chores.checks.map { it.check }, startDelay = 560L)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-      LogButton(status.doneToday, onLog)
-      OpenLinkedAppButton(status.habit.linkedPackage)
-      if (onStart != null && !status.doneToday) {
-        val minutes = suggestedMinutes(status)
-        TextAction("Start $minutes min", onClick = { onStart(minutes) }, modifier = Modifier.padding(start = 12.dp))
-      }
-    }
+    DayActions(status, onLog, onStart)
   }
 }
 
@@ -478,7 +481,6 @@ private fun TodaysChores(status: HabitStatus, chores: ChoresDay, onLog: () -> Un
  * Any other habit gets the same card as the rest, so a new one doesn't look unfinished: its name, and
  * where the day stands (the next reminder, done, a day off).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TodaysHabit(status: HabitStatus, onLog: () -> Unit, onStart: ((Int) -> Unit)?, modifier: Modifier = Modifier) {
   DayCard(status.doneToday, modifier) {
@@ -493,14 +495,7 @@ private fun TodaysHabit(status: HabitStatus, onLog: () -> Unit, onStart: ((Int) 
         else -> status.habit.reminderTimesOn(status.today).firstOrNull { it.isAfter(now) }?.let { "Next reminder at ${formatTime(it)}." } ?: "No more reminders today."
       }
     Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-      LogButton(status.doneToday, onLog)
-      OpenLinkedAppButton(status.habit.linkedPackage)
-      if (onStart != null && !status.doneToday) {
-        val minutes = suggestedMinutes(status)
-        TextAction("Start $minutes min", onClick = { onStart(minutes) }, modifier = Modifier.padding(start = 12.dp))
-      }
-    }
+    DayActions(status, onLog, onStart)
   }
 }
 
@@ -508,7 +503,6 @@ private fun TodaysHabit(status: HabitStatus, onLog: () -> Unit, onStart: ((Int) 
  * Reading's counterpart to today's topic: the book on the go, its author, and one line about where it
  * stands (read yesterday, put down for days, just finished, none yet).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TodaysBook(status: HabitStatus, book: BookDay, onLog: () -> Unit, onStart: ((Int) -> Unit)?, modifier: Modifier = Modifier) {
   DayCard(status.doneToday, modifier) {
@@ -523,14 +517,7 @@ private fun TodaysBook(status: HabitStatus, book: BookDay, onLog: () -> Unit, on
       book.author?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
     Text(book.line, style = MaterialTheme.typography.bodyLarge)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-      LogButton(status.doneToday, onLog)
-      OpenLinkedAppButton(status.habit.linkedPackage)
-      if (onStart != null && !status.doneToday) {
-        val minutes = suggestedMinutes(status)
-        TextAction("Start $minutes min", onClick = { onStart(minutes) }, modifier = Modifier.padding(start = 12.dp))
-      }
-    }
+    DayActions(status, onLog, onStart)
   }
 }
 
@@ -765,7 +752,6 @@ private fun EntryRow(
   /** Other topics studied in the session, by title. */
   also: List<String> = emptyList(),
   onClick: () -> Unit,
-  modifier: Modifier = Modifier,
   onKeepGoing: (() -> Unit)? = null,
   /** A reading habit: [topic] is the book, and the author leads the facts. */
   book: Boolean = false,
@@ -791,7 +777,7 @@ private fun EntryRow(
   val row = remember { arrayOfNulls<LayoutCoordinates>(1) }
   var dateTop by remember { mutableFloatStateOf(Float.NaN) }
   var dateBaseline by remember { mutableFloatStateOf(0f) }
-  Row(modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable(onClickLabel = if (frozen) "Freeze options" else "Edit session", onClick = onClick).onPlaced { row[0] = it }) {
+  Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable(onClickLabel = if (frozen) "Freeze options" else "Edit session", onClick = onClick).onPlaced { row[0] = it }) {
     Spacer(
       Modifier.width(18.dp).fillMaxHeight().drawBehind {
         val x = 3.dp.toPx()

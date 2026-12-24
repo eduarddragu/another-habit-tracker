@@ -160,4 +160,14 @@ class BooksTest {
     assertFalse(Books.replacesMark(null, previousTitle = null, title = null))
     assertFalse(Books.replacesMark("Dune", previousTitle = null, title = null))
   }
+
+  @Test
+  fun daysOffPutTheBookToRestInsteadOfCountingDays() {
+    val shelf = Books.shelf(listOf(read(4, "Dune")))
+    val off = setOf(today.minusDays(3), today.minusDays(2))
+    assertEquals(BookSituation.RESTING, Books.situation(shelf, today, false, off))
+    assertEquals(BookSituation.READ_TODAY, Books.situation(shelf, today, true, off))
+    // Days off before the last read change nothing.
+    assertEquals(BookSituation.AWAY, Books.situation(shelf, today, false, setOf(today.minusDays(5))))
+  }
 }

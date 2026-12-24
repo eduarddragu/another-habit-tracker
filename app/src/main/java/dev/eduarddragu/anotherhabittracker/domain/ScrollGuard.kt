@@ -91,7 +91,7 @@ object ScrollGuard {
     listOf(
       "Yo. {days} on the line and you're here? Notebook. Agenda. Go.",
       "Your {streak}-day streak isn't safe yet. Grab the notebook and the agenda, not the feed.",
-      "Put the phone down. Notebook, agenda, {s}. Then scroll all you want.",
+      "Notebook, agenda, {s}. Then scroll all you want.",
     )
   private val openingNoStreak =
     listOf(

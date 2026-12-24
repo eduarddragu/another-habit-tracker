@@ -1,50 +1,47 @@
 package dev.eduarddragu.anotherhabittracker.ui.settings
 
+import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import dev.eduarddragu.anotherhabittracker.ui.components.gutter
-import android.content.Intent
-import android.content.pm.PackageManager
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import dev.eduarddragu.anotherhabittracker.ui.components.Field
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -55,6 +52,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -73,6 +71,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -81,10 +80,8 @@ import dev.eduarddragu.anotherhabittracker.HabitApp
 import dev.eduarddragu.anotherhabittracker.R
 import dev.eduarddragu.anotherhabittracker.data.Habit
 import dev.eduarddragu.anotherhabittracker.data.resolvedIcon
-import dev.eduarddragu.anotherhabittracker.domain.Chores
 import dev.eduarddragu.anotherhabittracker.domain.HabitIcon
 import dev.eduarddragu.anotherhabittracker.domain.HabitKind
-import dev.eduarddragu.anotherhabittracker.domain.ReminderMessages
 import dev.eduarddragu.anotherhabittracker.domain.SessionTimer
 import dev.eduarddragu.anotherhabittracker.domain.Tone
 import dev.eduarddragu.anotherhabittracker.domain.formatReminderTimes
@@ -92,14 +89,17 @@ import dev.eduarddragu.anotherhabittracker.domain.formatTime
 import dev.eduarddragu.anotherhabittracker.domain.parseReminderTimes
 import dev.eduarddragu.anotherhabittracker.reminders.Notifications
 import dev.eduarddragu.anotherhabittracker.reminders.ReminderScheduler
+import dev.eduarddragu.anotherhabittracker.reminders.reminderText
 import dev.eduarddragu.anotherhabittracker.theme.Motion
 import dev.eduarddragu.anotherhabittracker.ui.components.DayPickerDialog
+import dev.eduarddragu.anotherhabittracker.ui.components.Field
 import dev.eduarddragu.anotherhabittracker.ui.components.HabitIconImage
 import dev.eduarddragu.anotherhabittracker.ui.components.HabitViewModel
 import dev.eduarddragu.anotherhabittracker.ui.components.ScreenTitle
 import dev.eduarddragu.anotherhabittracker.ui.components.SectionLabel
 import dev.eduarddragu.anotherhabittracker.ui.components.TextAction
 import dev.eduarddragu.anotherhabittracker.ui.components.cardOutline
+import dev.eduarddragu.anotherhabittracker.ui.components.gutter
 import dev.eduarddragu.anotherhabittracker.ui.components.launchSafely
 import dev.eduarddragu.anotherhabittracker.ui.components.rememberArrival
 import dev.eduarddragu.anotherhabittracker.ui.components.rise
@@ -130,26 +130,10 @@ class HabitSettingsViewModel(app: HabitApp, habitId: Long) : HabitViewModel(app,
   /** Posts a sample of each tone, so the wording and the sound can be checked without waiting. */
   fun preview(habit: Habit) =
     launchSafely {
-      val status = app.repository.status(habit.id)
+      val status = app.repository.status(habit.id) ?: return@launchSafely
       val slot = previewCount++ % 4
       val tone = listOf(Tone.OPENING, Tone.NUDGE, Tone.PUSH, Tone.LAST_CALL)[slot]
-      val topic = status?.pick?.topic
-      val today = app.repository.today()
-      val chores = if (Chores.appliesTo(habit.kind, habit.name, habit.icon)) Chores.reminderLine(today, slot) else null
-      val text =
-        ReminderMessages.text(
-          topic?.title ?: habit.name,
-          habit.kind,
-          tone,
-          status?.streak ?: 0,
-          today,
-          slot,
-          topic?.hints?.firstOrNull() ?: chores,
-          nudgeBody = chores,
-          slipped = status?.summary?.slipped ?: false,
-          minutes = SessionTimer.defaultMinutes(habit.kind, habit.sessionMinutes),
-        )
-      Notifications.show(app, habit, text, tone, preview = true)
+      Notifications.show(app, habit, reminderText(habit, status, tone, slot), tone, preview = true)
     }
 
   private var previewCount = 0
@@ -181,7 +165,7 @@ fun HabitSettingsScreen(
   var weekendTimes by rememberSaveable(habit.id) { mutableStateOf(habit.weekendReminderTimes) }
   var linkedPackage by rememberSaveable(habit.id) { mutableStateOf(habit.linkedPackage) }
   var icon by rememberSaveable(habit.id) { mutableStateOf(habit.resolvedIcon) }
-  var sessionMinutes by rememberSaveable(habit.id) { mutableStateOf(SessionTimer.defaultMinutes(habit.kind, habit.sessionMinutes)) }
+  var sessionMinutes by rememberSaveable(habit.id) { mutableIntStateOf(SessionTimer.defaultMinutes(habit.kind, habit.sessionMinutes)) }
   var certId by rememberSaveable(habit.id) { mutableStateOf(habit.certId) }
   var examDay by rememberSaveable(habit.id) { mutableStateOf(habit.examDate?.toEpochDay()) }
   // The cert whose exam date is being picked: a cert is only set together with its date.

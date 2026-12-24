@@ -43,7 +43,7 @@ class NewFeaturesTest {
   fun recapTitleFollowsHowTheWeekWent() {
     val perfect = RecapHabit("Meditation", HabitKind.SIMPLE, (0L..6L).map { LogRecord(sunday.minusDays(it), EntryType.SESSION, minutes = 5) }, 7)
     val empty = RecapHabit("Meditation", HabitKind.SIMPLE, emptyList(), 0)
-    assertTrue(WeeklyRecap.build(listOf(perfect), sunday) { null }.title in listOf("Every day. Show-off.", "A clean week. Do it again.", "Seven for seven. Annoyingly consistent."))
+    assertTrue(WeeklyRecap.build(listOf(perfect), sunday) { null }.title in listOf("Every day. Show-off.", "A clean week. Do it again.", "Full marks. Annoyingly consistent."))
     assertTrue(WeeklyRecap.build(listOf(empty), sunday) { null }.title.startsWith("R") || WeeklyRecap.build(listOf(empty), sunday) { null }.title.startsWith("That"))
   }
 

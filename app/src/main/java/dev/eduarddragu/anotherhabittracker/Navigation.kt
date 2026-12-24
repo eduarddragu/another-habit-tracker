@@ -142,7 +142,11 @@ fun MainNavigation(
   // result pop the screen underneath too.
   fun finish(key: NavKey, message: String?) {
     if (backStack.lastOrNull() == key && backStack.size > 1) backStack.removeAt(backStack.lastIndex)
-    if (message != null) scope.launch { snackbar.showSnackbar(message) }
+    if (message != null) scope.launch {
+      // An Undo from the form just closed (a reminder time taken off, then saved) has nothing left to undo.
+      snackbar.currentSnackbarData?.dismiss()
+      snackbar.showSnackbar(message)
+    }
   }
 
   Scaffold(contentWindowInsets = WindowInsets(0), snackbarHost = { SnackbarHost(snackbar, Modifier.navigationBarsPadding()) { Snackbar(it, shape = MaterialTheme.shapes.medium) } }) { padding ->

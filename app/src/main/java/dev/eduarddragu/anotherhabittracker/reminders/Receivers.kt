@@ -7,6 +7,8 @@ import android.util.Log
 import dev.eduarddragu.anotherhabittracker.HabitApp
 import dev.eduarddragu.anotherhabittracker.data.Entry
 import dev.eduarddragu.anotherhabittracker.data.Habit
+import dev.eduarddragu.anotherhabittracker.data.HabitStatus
+import dev.eduarddragu.anotherhabittracker.data.reminderTimesOn
 import dev.eduarddragu.anotherhabittracker.domain.Books
 import dev.eduarddragu.anotherhabittracker.domain.Certs
 import dev.eduarddragu.anotherhabittracker.domain.Chores
@@ -14,14 +16,14 @@ import dev.eduarddragu.anotherhabittracker.domain.EntryType
 import dev.eduarddragu.anotherhabittracker.domain.LogRecord
 import dev.eduarddragu.anotherhabittracker.domain.PickKind
 import dev.eduarddragu.anotherhabittracker.domain.Practices
-import dev.eduarddragu.anotherhabittracker.domain.Tone
 import dev.eduarddragu.anotherhabittracker.domain.RecapHabit
-import dev.eduarddragu.anotherhabittracker.domain.WeeklyRecap
 import dev.eduarddragu.anotherhabittracker.domain.ReminderMessages
 import dev.eduarddragu.anotherhabittracker.domain.ReminderPlan
+import dev.eduarddragu.anotherhabittracker.domain.ReminderText
 import dev.eduarddragu.anotherhabittracker.domain.SessionPhase
 import dev.eduarddragu.anotherhabittracker.domain.SessionTimer
-import dev.eduarddragu.anotherhabittracker.data.reminderTimesOn
+import dev.eduarddragu.anotherhabittracker.domain.Tone
+import dev.eduarddragu.anotherhabittracker.domain.WeeklyRecap
 import dev.eduarddragu.anotherhabittracker.widget.HabitWidgets
 import java.time.Instant
 import java.time.LocalDate
@@ -48,6 +50,31 @@ private fun BroadcastReceiver.runAsync(context: Context, block: suspend (HabitAp
   }
 }
 
+/** What a reminder of [habit] says today at [slot]; the settings' preview shows the same text. */
+fun reminderText(habit: Habit, status: HabitStatus, tone: Tone, slot: Int): ReminderText {
+  // Study reminders talk about today's topic and open with its first guiding question; meditation
+  // ones open with today's practice and its first step; reading ones talk about the book on the go;
+  // chores ones ask about a different check each time.
+  val topic = status.pick?.topic
+  val minutes = SessionTimer.defaultMinutes(habit.kind, habit.sessionMinutes)
+  val book = status.books?.let { Books.day(it, status.today, status.doneToday, minutes, status.summary.daysOff) }
+  val practice = if (topic == null && Practices.appliesTo(habit.name, habit.linkedPackage)) Practices.forDay(status.today) else null
+  val chores = if (Chores.appliesTo(habit.kind, habit.name, habit.icon)) Chores.reminderLine(status.today, slot) else null
+  return ReminderMessages.text(
+    subject = topic?.title ?: practice?.title?.takeIf { tone == Tone.OPENING } ?: habit.name,
+    kind = habit.kind,
+    tone = tone,
+    streak = status.streak,
+    day = status.today,
+    slot = slot,
+    openingBody = topic?.hints?.firstOrNull() ?: practice?.steps?.firstOrNull() ?: book?.line ?: chores,
+    // From exam day on, the nudges ask how it went instead of pushing more study.
+    nudgeBody = chores ?: book?.line ?: Certs.countdown(habit.examDate, status.today).takeIf { status.pick?.kind == PickKind.CERT && Certs.examReached(habit.examDate, status.today) },
+    slipped = status.summary.slipped,
+    minutes = minutes,
+  )
+}
+
 /** Posts the reminder of [slot] for [habit] if its day is still open and he isn't already on it. */
 private suspend fun remind(context: Context, app: HabitApp, habit: Habit, slot: Int) {
   val times = habit.reminderTimesOn(app.repository.today())
@@ -59,29 +86,7 @@ private suspend fun remind(context: Context, app: HabitApp, habit: Habit, slot: 
   app.sessions.session.value?.let { if (it.habitId == habit.id && it.day == status.today && it.phase(app.sessions.now()).let { phase -> phase == SessionPhase.RUNNING || phase == SessionPhase.OVERTIME }) return }
   val tone = ReminderPlan.tone(slot, times.size)
   if (ReminderPlan.quieted(tone, System.currentTimeMillis(), app.quiet.until(habit.id))) return
-  // Study reminders talk about today's topic and open with its first guiding question; meditation
-  // ones open with today's practice and its first step; reading ones talk about the book on the go;
-  // chores ones ask about a different check each time.
-  val topic = status.pick?.topic
-  val minutes = SessionTimer.defaultMinutes(habit.kind, habit.sessionMinutes)
-  val book = status.books?.let { Books.day(it, status.today, status.doneToday, minutes) }
-  val practice = if (topic == null && Practices.appliesTo(habit.name, habit.linkedPackage)) Practices.forDay(status.today) else null
-  val chores = if (Chores.appliesTo(habit.kind, habit.name, habit.icon)) Chores.reminderLine(status.today, slot) else null
-  val text =
-    ReminderMessages.text(
-      subject = topic?.title ?: practice?.title?.takeIf { tone == Tone.OPENING } ?: habit.name,
-      kind = habit.kind,
-      tone = tone,
-      streak = status.streak,
-      day = status.today,
-      slot = slot,
-      openingBody = topic?.hints?.firstOrNull() ?: practice?.steps?.firstOrNull() ?: book?.line ?: chores,
-      // From exam day on, the nudges ask how it went instead of pushing more study.
-      nudgeBody = chores ?: book?.line ?: Certs.countdown(habit.examDate, status.today).takeIf { status.pick?.kind == PickKind.CERT && Certs.examReached(habit.examDate, status.today) },
-      slipped = status.summary.slipped,
-      minutes = minutes,
-    )
-  Notifications.show(context, habit, text, tone, status.today)
+  Notifications.show(context, habit, reminderText(habit, status, tone, slot), tone, status.today)
   // The widget marks the last call: redrawn at its minute, since nothing else changes then.
   if (tone == Tone.LAST_CALL) HabitWidgets.refresh(context)
 }
@@ -208,6 +213,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
           if (logged != null) {
             val streak = app.repository.status(habitId)?.streak ?: 0
             Notifications.showLogged(context, status.habit, logged, streak)
+            changed(app)
           } else Notifications.dismiss(context, habitId)
         }
       ACTION_UNDO ->
@@ -217,12 +223,22 @@ class NotificationActionReceiver : BroadcastReceiver() {
           val entry = app.repository.entry(entryId)
           if (entry != null && entry.habitId == habitId && entry.type == EntryType.SESSION) app.repository.deleteSession(entryId)
           Notifications.dismiss(context, habitId)
+          changed(app)
         }
       ACTION_ON_IT -> {
         (context.applicationContext as HabitApp).quiet.quietFor(habitId, ReminderPlan.ON_IT_MILLIS)
         Notifications.dismiss(context, habitId)
       }
     }
+  }
+
+  /**
+   * The app's own observer skips the first statuses it sees, and in a process started by this tap
+   * those may already include the change: the widget and the backup are asked for here too.
+   */
+  private suspend fun changed(app: HabitApp) {
+    app.backups.scheduleSave()
+    HabitWidgets.refresh(app)
   }
 
   companion object {

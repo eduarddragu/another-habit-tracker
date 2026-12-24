@@ -151,7 +151,7 @@ fun TimeOffScreen(
             // TalkBack hears which period goes, not a bare "Remove".
             TextAction(
               "Remove",
-              onClick = { viewModel.remove(period) { onUndoable("Time off removed") { viewModel.restore(period) } } },
+              onClick = { viewModel.remove(period) { onUndoable("Time off removed.") { viewModel.restore(period) } } },
               modifier = Modifier.semantics { contentDescription = "Remove time off, $dates" },
             )
           }

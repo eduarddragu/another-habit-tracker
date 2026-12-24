@@ -129,16 +129,16 @@ fun CurriculumScreen(
                 Text(dueLine(review, status.today), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               }
               if (today) {
-                Text("TODAY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.alignByBaseline())
+                Text("TODAY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp).alignByBaseline())
               } else if (!status.doneToday) {
                 val previous = status.pick?.topic?.id.takeIf { status.focused }
                 TextAction(
                   "Study today",
                   onClick = {
                     viewModel.studyToday(review.topic.id)
-                    onUndoable("Today's topic changed") { viewModel.studyToday(previous) }
+                    onUndoable("Today's topic changed.") { viewModel.studyToday(previous) }
                   },
-                  modifier = Modifier.alignByBaseline(),
+                  modifier = Modifier.padding(start = 16.dp).alignByBaseline(),
                 )
               }
             }
@@ -173,7 +173,7 @@ fun CurriculumScreen(
           TextAction(
             "Mark the whole area as known",
             // One tap marks a whole area: easy to regret, so it comes with an undo.
-            onClick = { viewModel.markKnown(topics.map { it.id }) { marked -> if (marked.isNotEmpty()) onUndoable("Marked ${marked.size} as known") { viewModel.unmark(marked) } } },
+            onClick = { viewModel.markKnown(topics.map { it.id }) { marked -> if (marked.isNotEmpty()) onUndoable("Marked ${marked.size} as known.") { viewModel.unmark(marked) } } },
             modifier = Modifier.animateItem(fadeInSpec = tween(Motion.SHORT), placementSpec = tween(Motion.LIST, easing = Motion.EaseUi), fadeOutSpec = tween(120)),
           )
         }

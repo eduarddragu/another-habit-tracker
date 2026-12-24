@@ -43,6 +43,8 @@ class ChoresTest {
   fun copyIsPlain() {
     Chores.checks.forEach { check -> (check.nudges + check.title + check.check).forEach { assertFalse(it, Char(0x2014) in it) } }
     Chores.mottos.forEach { assertFalse(it, Char(0x2014) in it) }
+    // Longer ones are cut on Home's compact card.
+    Chores.mottos.forEach { assertTrue(it, it.length <= 25) }
   }
 
   @Test

@@ -12,20 +12,21 @@
 
 Every habit tracker I tried was happy to count my days, but none told me what to study, and none got annoying enough late at night to make me do it. So I built one that does both. The studying still happens in a paper notebook: the app picks the topic, keeps asking until the session is logged, and keeps the score.
 
-> Built for one Pixel, installed as a sideloaded APK. The code is public, the data is not. Sibling of [(Another) Reminder App](https://github.com/eduarddragu/another-reminder-app), same palette, same type.
+> Built for one Pixel, installed as a sideloaded APK. The code is public, the data is not. Sibling of [(Another) Reminder App](https://github.com/eduarddragu/another-reminder-app) and [(Another) Ledger](https://github.com/eduarddragu/another-ledger), same palette, same type.
 
 ## Screens
 
 Light and dark, both native. The light ones are here.
 
 <p align="center">
-  <img src="docs/assets/screenshots/home.png" width="150" alt="Home: greeting, planet and a card per habit with its streak">
-  <img src="docs/assets/screenshots/study.png" width="150" alt="The study habit: today's topic with its guiding questions">
-  <img src="docs/assets/screenshots/log.png" width="150" alt="Logging a session: score, minutes, notes">
-  <img src="docs/assets/screenshots/curriculum.png" width="150" alt="The curriculum, area by area">
-  <img src="docs/assets/screenshots/guard.png" width="150" alt="The scroll guard over Instagram">
+  <img src="docs/assets/screenshots/home.png" width="130" alt="Home: greeting, planet with its moons and a card per habit with its streak">
+  <img src="docs/assets/screenshots/study.png" width="130" alt="The study habit: today's topic with its guiding questions">
+  <img src="docs/assets/screenshots/log.png" width="130" alt="Logging a session: score, minutes, notes">
+  <img src="docs/assets/screenshots/curriculum.png" width="130" alt="The curriculum, area by area">
+  <img src="docs/assets/screenshots/reading.png" width="130" alt="The reading habit: heatmap, current book and finished ones">
+  <img src="docs/assets/screenshots/guard.png" width="130" alt="The scroll guard over Instagram">
 </p>
-<p align="center"><sub>Home · Today's topic · How did it go? · Curriculum · Scroll guard</sub></p>
+<p align="center"><sub>Home · Today's topic · How did it go? · Curriculum · The shelf · Scroll guard</sub></p>
 
 ## What it does
 

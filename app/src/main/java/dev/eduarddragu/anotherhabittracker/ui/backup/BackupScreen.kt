@@ -153,14 +153,14 @@ fun BackupScreen(app: HabitApp, modifier: Modifier = Modifier, viewModel: Backup
   Column(modifier.verticalScroll(rememberScrollState()).padding(screenPadding()), verticalArrangement = Arrangement.spacedBy(24.dp)) {
     Column(Modifier.rise(arrival[0]), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       ScreenTitle("Backup", "Your data")
-      Text("Everything the app knows, as one JSON file: habits, sessions, known topics.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+      Text("Everything the app knows, as one JSON file: habits, sessions, known topics, time off.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
     }
 
     Column(Modifier.rise(arrival[1]), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       SectionLabel("Every night")
       val uri = nightly.uri
       if (uri == null) {
-        Text("Pick a file once, on Google Drive or anywhere else, and the app rewrites it every night.", style = MaterialTheme.typography.bodyLarge)
+        Text("Pick a file once, on Google Drive or anywhere else, and the app rewrites it after every change and every night.", style = MaterialTheme.typography.bodyLarge)
         Button(shape = MaterialTheme.shapes.medium, onClick = { chooseNightly.launch(Backups.NIGHTLY_NAME) }, enabled = !busy) { Text("Choose a file") }
       } else {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

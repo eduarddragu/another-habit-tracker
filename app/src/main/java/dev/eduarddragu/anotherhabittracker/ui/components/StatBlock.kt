@@ -16,17 +16,3 @@ fun StatBlock(value: String, caption: String, modifier: Modifier = Modifier) {
     Text(caption.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
   }
 }
-
-/** A session's length in a line of text: "45 min" under an hour, then as the stats write it, "1h 5m". */
-fun formatMinutes(minutes: Int): String = if (minutes >= 60) formatDuration(minutes) else "$minutes min"
-
-/** A duration as a stat reads it, with its units on both parts: "1h 45m", "2h", "45m". */
-fun formatDuration(minutes: Int): String {
-  val hours = minutes / 60
-  val rest = minutes % 60
-  return when {
-    hours == 0 -> "${rest}m"
-    rest == 0 -> "${hours}h"
-    else -> "${hours}h ${rest}m"
-  }
-}

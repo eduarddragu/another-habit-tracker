@@ -270,8 +270,10 @@ class HabitRepository(
   /** Drops every "keep going" choice, after a restore. */
   fun clearKeepGoing() = focus.clearAll()
 
-  /** Marks topics as already known today; topics already known are left alone. */
-  /** Returns the topics that were newly marked, so an undo takes back exactly those. */
+  /**
+   * Marks topics as already known today; topics already known are left alone. Returns the topics that
+   * were newly marked, so an undo takes back exactly those.
+   */
   suspend fun markKnown(habitId: Long, topicIds: Collection<String>): Set<String> =
     db.withTransaction {
       val already = db.entries().forHabit(habitId).filter { it.type == EntryType.KNOWN }.mapNotNull { it.topicId }.toSet()

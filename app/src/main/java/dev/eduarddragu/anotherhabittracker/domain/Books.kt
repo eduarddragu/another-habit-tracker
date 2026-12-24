@@ -32,6 +32,8 @@ enum class BookSituation {
   READ_YESTERDAY,
   /** Two days or more since the current book was opened. */
   AWAY,
+  /** Days off since the current book was opened, or today: it waits, nobody is counting. */
+  RESTING,
   /** A book was finished today or yesterday, and nothing newer was read since. */
   JUST_FINISHED,
 }
@@ -105,14 +107,15 @@ object Books {
     return Shelf(current, finished.sortedWith(compareByDescending<Pair<BookRead, Int>> { it.first.finished }.thenByDescending { it.second }).map { it.first })
   }
 
-  /** The situation for [today]; [doneToday] is the habit's (a session without a book counts too). */
-  fun situation(shelf: Shelf, today: LocalDate, doneToday: Boolean): BookSituation {
+  /** The situation for [today]; [doneToday] is the habit's (a session without a book counts too), [daysOff] its days off. */
+  fun situation(shelf: Shelf, today: LocalDate, doneToday: Boolean, daysOff: Set<LocalDate> = emptySet()): BookSituation {
     val current = shelf.current
     val lastFinished = shelf.finished.firstOrNull()?.takeIf { !it.finished!!.isBefore(today.minusDays(1)) }
     return when {
       lastFinished != null && (current == null || current.lastRead!!.isBefore(lastFinished.finished)) -> BookSituation.JUST_FINISHED
       current == null -> if (doneToday) BookSituation.READ_TODAY_UNNAMED else BookSituation.NO_BOOK
       doneToday || current.lastRead == today -> BookSituation.READ_TODAY
+      daysOff.any { it.isAfter(current.lastRead) && !it.isAfter(today) } -> BookSituation.RESTING
       current.lastRead == today.minusDays(1) -> BookSituation.READ_YESTERDAY
       else -> BookSituation.AWAY
     }
@@ -122,8 +125,8 @@ object Books {
    * Today's card: the book and one line for the situation, the same all day (seeded by the date).
    * [sessionMinutes] is the habit's usual session, which the copy asks for.
    */
-  fun day(shelf: Shelf, today: LocalDate, doneToday: Boolean, sessionMinutes: Int): BookDay {
-    val situation = situation(shelf, today, doneToday)
+  fun day(shelf: Shelf, today: LocalDate, doneToday: Boolean, sessionMinutes: Int, daysOff: Set<LocalDate> = emptySet()): BookDay {
+    val situation = situation(shelf, today, doneToday, daysOff)
     val book = if (situation == BookSituation.JUST_FINISHED) shelf.finished.first() else shelf.current
     val pool = lines.getValue(situation)
     val away = book?.lastRead?.let { ChronoUnit.DAYS.between(it, today).toInt() } ?: 0
@@ -152,6 +155,12 @@ object Books {
           "{days} since you opened {book}. The bookmark is getting comfortable.",
           "Remember {book}? {minutes} and it's back on.",
           "{days} without {book}. Find it, open it, {minutes}.",
+        ),
+      BookSituation.RESTING to
+        listOf(
+          "{book} is right where you left it. No rush.",
+          "The bookmark kept your page in {book}.",
+          "{book} will wait. Open it when you feel like it.",
         ),
       BookSituation.READ_TODAY to
         listOf(

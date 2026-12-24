@@ -61,15 +61,15 @@ object Chores {
       ),
     )
 
-  /** The card's title: short, one line on Home. */
+  /** The card's title: at most 25 characters, or Home's compact card cuts it next to the streak. */
   val mottos =
     listOf(
       "Clean room, clean mind.",
       "Tidy space, quiet head.",
       "Clear floor, clear head.",
-      "Everything back where it lives.",
-      "Small mess now, or a big one Sunday.",
-      "Make it easy to come home to.",
+      "Everything in its place.",
+      "Small mess, small fix.",
+      "Easy to come home to.",
     )
 
   /** Today's card, the same all day: the checks rotate by one each day, the motto on its own cycle. */
