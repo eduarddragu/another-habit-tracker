@@ -133,4 +133,31 @@ class TimeOffTest {
     assertEquals(61, days.size)
     assertTrue(today in days)
   }
+
+  @Test
+  fun aFreshStartLeavesTheOldStreakBehindButNotWhatWasStudied() {
+    val start = LocalDate.of(2026, 10, 8)
+    val studied = LogRecord(LocalDate.of(2026, 10, 2), EntryType.SESSION, score = 4, minutes = 30, topicId = "a")
+    val records = listOf(studied, LogRecord(LocalDate.of(2026, 10, 1), EntryType.FREEZE))
+    val off = TimeOff.days(listOf(TimeOffPeriod(start = LocalDate.of(2026, 10, 3), end = LocalDate.of(2026, 10, 7))), start)
+    val curriculum = Curriculum(version = 1, areas = emptyList(), topics = emptyList())
+    fun on(day: LocalDate, extra: List<LogRecord> = emptyList(), from: LocalDate? = start) = HabitSummaries.build(HabitKind.STUDY, records + extra, day, off, from) { curriculum }
+
+    assertEquals("without it the days off bridge", 1, on(start, from = null).stats.streak)
+    val first = on(start)
+    assertEquals(0, first.stats.streak)
+    assertEquals(0, first.stats.totalSessions)
+    assertTrue(first.dayOpen)
+    assertTrue(first.canFreezeToday)
+    assertFalse("nothing to make up for from before", first.yesterdayEmpty || first.slipped || first.canFreezeYesterday)
+    assertEquals(setOf("a"), first.topicMarks.keys)
+    assertEquals(off, first.daysOff)
+
+    assertTrue("a day done before the start was not missed", first.cells[LocalDate.of(2026, 10, 2)] is Cell.Done)
+    assertTrue("the first day can be logged late", on(start.plusDays(1)).yesterdayEmpty)
+    assertEquals("a start dated tomorrow (a timezone ahead) counts today", 1, on(start, listOf(session(start)), from = start.plusDays(1)).stats.streak)
+
+    val next = on(start.plusDays(1), listOf(session(start), session(start.plusDays(1))))
+    assertEquals(2, next.stats.streak)
+  }
 }

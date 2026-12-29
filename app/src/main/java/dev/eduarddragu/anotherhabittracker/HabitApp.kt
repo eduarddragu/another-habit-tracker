@@ -32,7 +32,7 @@ class HabitApp : Application() {
   val appScope =
     CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, error -> Log.e(TAG, "Background work failed", error) })
 
-  val database by lazy { AppDatabase.create(this) }
+  val database by lazy { AppDatabase.create(this) { backups.keepLastCopy() } }
   val repository by lazy { HabitRepository(database, ::loadCurriculum, FocusStore(this), appScope) }
   val scheduler by lazy { ReminderScheduler(this) }
   val backups by lazy { BackupStore(this) }
@@ -54,8 +54,9 @@ class HabitApp : Application() {
     // only the current state, which both already have.
     appScope.launch {
       repository.observeStatuses().distinctUntilChanged().drop(1).conflate().collect {
-        HabitWidgets.refresh(this@HabitApp)
         backups.scheduleSave()
+        // A failed redraw must not end this collection, and every later backup with it.
+        runCatching { HabitWidgets.refresh(this@HabitApp) }.onFailure { Log.e(TAG, "Widget refresh failed", it) }
       }
     }
     // Remember the study topic each day showed, for sessions logged late.

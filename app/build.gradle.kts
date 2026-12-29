@@ -13,8 +13,8 @@ android {
         applicationId = "dev.eduarddragu.anotherhabittracker"
         minSdk = 34
         targetSdk = 37
-        versionCode = 46
-        versionName = "1.6.1"
+        versionCode = 47
+        versionName = "1.7.0"
     }
 
     // The signing key lives outside the repo (see README). Without it, builds fall
@@ -63,7 +63,7 @@ kotlin {
     jvmToolchain(17)
 }
 
-// Schemas are committed so every database change can ship a tested migration.
+// Schemas are committed so every database change can ship a tested migration (MigrationTest).
 room {
     schemaDirectory("$projectDir/schemas")
 }
@@ -86,6 +86,8 @@ dependencies {
 
   // Unit tests run on the JVM only: instrumented tests uninstall the app from the device afterwards.
   testImplementation(libs.junit)
+  // Real SQLite on the JVM, to run migrations in a unit test.
+  testImplementation(libs.androidx.sqlite.bundled.jvm)
 
   // Persistence
   implementation(libs.kotlinx.serialization.json)

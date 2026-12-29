@@ -16,6 +16,18 @@ class HabitSummaryTest {
   private fun build(kind: HabitKind, vararg records: LogRecord) = HabitSummaries.build(kind, records.toList(), today) { curriculum }
 
   @Test
+  fun aPausedHabitHasNothingOpenOrMissed() {
+    // Yesterday slipped after a streak: without the pause it would nag about it.
+    val slipped = build(HabitKind.SIMPLE, LogRecord(today.minusDays(3), EntryType.SESSION), LogRecord(today.minusDays(2), EntryType.SESSION))
+    assertTrue(slipped.dayOpen && slipped.slipped && slipped.yesterdayEmpty)
+    val paused = slipped.onPause(today.minusDays(1))
+    assertFalse(paused.dayOpen || paused.slipped || paused.yesterdayEmpty || paused.canFreezeToday || paused.canFreezeYesterday)
+    assertEquals(0, paused.lost)
+    assertEquals("the history stays, the paused days are off", slipped.cells + mapOf(today.minusDays(1) to Cell.Frozen, today to Cell.Frozen), paused.cells)
+    assertEquals(setOf(today.minusDays(1), today), paused.daysOff)
+  }
+
+  @Test
   fun emptyDayIsOpen() {
     val summary = build(HabitKind.SIMPLE)
     assertTrue(summary.dayOpen)

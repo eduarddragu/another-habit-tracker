@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Window changes and scrolls (to notice a guarded app back through Recents), and no access to the
-     windows' content: the guard needs the app in front, nothing more. -->
+     windows' content: the guard needs the app in front, nothing more. No
+     notificationTimeout: it keeps only the last event of a burst, so a dialog or keyboard opening with
+     an app would hide the app's own window change. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged|typeViewScrolled"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:canRetrieveWindowContent="false"
     android:description="@string/guard_service_description"
-    android:isAccessibilityTool="false"
-    android:notificationTimeout="100" />
+    android:isAccessibilityTool="false" />

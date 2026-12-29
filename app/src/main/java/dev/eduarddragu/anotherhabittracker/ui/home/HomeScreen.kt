@@ -1,5 +1,9 @@
 package dev.eduarddragu.anotherhabittracker.ui.home
 
+import dev.eduarddragu.anotherhabittracker.ui.components.launchSafely
+import dev.eduarddragu.anotherhabittracker.domain.SessionKind
+import dev.eduarddragu.anotherhabittracker.domain.Anchor
+import dev.eduarddragu.anotherhabittracker.data.sessionKind
 import androidx.compose.foundation.layout.FlowRow
 import java.time.ZoneId
 import androidx.compose.ui.platform.LocalDensity
@@ -164,10 +168,18 @@ class HomeViewModel(private val repository: HabitRepository) : ViewModel() {
 
   val curriculum: Curriculum
     get() = repository.curriculum
+
+  /** [onDone] gets the undo. */
+  fun resume(habitId: Long, onDone: (undo: () -> Unit) -> Unit) = launchSafely {
+    val before = repository.setPaused(habitId, paused = false) ?: return@launchSafely
+    onDone { repository.undoPause(before) }
+  }
 }
 
 private val DATE_FORMAT = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
 private const val HERO_STEPS = 4
+/** Characters that fit a compact card's label next to the week, at the normal font size. */
+private const val COMPACT_LABEL = 26
 private const val MAX_CARDS = 6
 
 /** From this many habits on, the cards are compact so Home fits one screen. */
@@ -199,18 +211,21 @@ fun HomeScreen(
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val current = state ?: return
-  val done = current.habits.count { it.doneToday || it.frozenToday }
-  val everythingDone = current.habits.isNotEmpty() && done == current.habits.size
-  val streak = current.habits.maxOfOrNull { it.streak } ?: 0
+  // Paused ones wait in a row of their own under the cards: nothing on the page counts them.
+  val (habits, resting) = current.habits.partition { it.habit.pausedOn == null }
+  val allPaused = habits.isEmpty() && resting.isNotEmpty()
+  val done = habits.count { it.doneToday || it.frozenToday }
+  val everythingDone = habits.isNotEmpty() && done == habits.size
+  val streak = habits.maxOfOrNull { it.streak } ?: 0
   // One moon per habit with a streak worth it (see Orbit), named for TalkBack.
-  val moons = current.habits.mapNotNull { status -> Orbit.moon(status.streak, status.doneToday, status.summary.lost)?.let { status.habit.name to it } }
+  val moons = habits.mapNotNull { status -> Orbit.moon(status.streak, status.doneToday, status.summary.lost)?.let { status.habit.name to it } }
   // A day off: the page drops the pressure (no "0 of 2", no provocations).
-  val paused = current.habits.isNotEmpty() && current.habits.all { it.summary.pausedToday || it.doneToday }  && current.habits.any { it.summary.pausedToday }
+  val paused = habits.isNotEmpty() && habits.all { it.summary.pausedToday || it.doneToday }  && habits.any { it.summary.pausedToday }
   // Read before rememberIntro marks the entrance as played.
   val firstRun = remember { !HomeOnce.introPlayed }
   val now = rememberMinute()
   val intro = rememberIntro(current.today)
-  val pulse = rememberLastCallPulse(current.today, current.habits.any { it.summary.dayOpen && lastCall(it, now) != null }, firstRun)
+  val pulse = rememberLastCallPulse(current.today, habits.any { it.summary.dayOpen && lastCall(it, now) != null }, firstRun)
 
   // Three zones down the screen: who and when at the top, the planet in the middle, what to do at the
   // bottom where the thumb is. When the content outgrows the screen it simply scrolls, and stops dead
@@ -249,7 +264,7 @@ fun HomeScreen(
       KeepScreenOn(phase == SessionPhase.RUNNING || phase == SessionPhase.OVERTIME)
       val haptics = LocalHapticFeedback.current
       FinishHaptic(active, clock) { haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
-      val study = current.habits.firstOrNull { it.habit.kind == HabitKind.STUDY }
+      val study = habits.firstOrNull { it.habit.kind == HabitKind.STUDY }
       var choosing by rememberSaveable { mutableStateOf(false) }
       // A tap on the planet offers the session for a few seconds, then lets it go. Not with TalkBack
       // on: finding the button by touch takes longer than that.
@@ -272,11 +287,12 @@ fun HomeScreen(
           SessionHeader(active, clock)
         } else {
           // The day after a slip says so; the minutes are those of the first habit still open.
-          val open = current.habits.firstOrNull { it.summary.dayOpen }?.habit
+          val open = habits.firstOrNull { it.summary.dayOpen }?.habit
           val line =
-            if (paused) Motivation.timeOffLine(current.today)
-            else Motivation.line(current.today, everythingDone, streak, slipped = current.habits.any { it.summary.slipped && it.summary.dayOpen }, minutes = open?.let { SessionTimer.defaultMinutes(it.kind, it.sessionMinutes) }, grew = moons.any { it.second.grewToday })
-          Hero(current.today, now, if (paused) "TIME OFF" else "$done OF ${current.habits.size} DONE", line, intro, compact)
+            if (allPaused) "Everything is paused. Pick one up when you're ready."
+            else if (paused) Motivation.timeOffLine(current.today)
+            else Motivation.line(current.today, everythingDone, streak, slipped = habits.any { it.summary.slipped && it.summary.dayOpen }, minutes = open?.let { SessionTimer.defaultMinutes(it.kind, it.sessionMinutes) }, grew = moons.any { it.second.grewToday })
+          Hero(current.today, now, if (allPaused) "PAUSED" else if (paused) "TIME OFF" else "$done OF ${habits.size} DONE", line, intro, compact)
         }
       }
       // Still while it's a timer: nothing moves but the arc, once a second.
@@ -370,11 +386,16 @@ fun HomeScreen(
         } else if (deliveryProblems.isNotEmpty()) {
           WarningCard("Reminders may not arrive", deliveryProblems.joinToString(" "), null, null)
         }
-        current.habits.take(MAX_CARDS).forEachIndexed { index, status ->
+        habits.take(MAX_CARDS).forEachIndexed { index, status ->
           val step = intro.getOrNull(HERO_STEPS + index)
           // Keyed by habit, so a card's state (its commit) stays with its habit if the order changes.
           key(status.habit.id) {
             HabitCard(status, now, viewModel.curriculum, compact = compact, pulse = { pulse.value }, appear = { step?.value ?: 1f }, onClick = { onOpen(status.habit.id) })
+          }
+        }
+        resting.forEach { status ->
+          key(status.habit.id) {
+            PausedCard(status, onOpen = { onOpen(status.habit.id) }, onResume = { viewModel.resume(status.habit.id) { undo -> onUndoable("${status.habit.name} is back.", undo) } }, modifier = Modifier.rise(intro.last()))
           }
         }
         val nightly by app.backups.nightly.collectAsStateWithLifecycle()
@@ -567,25 +588,30 @@ private fun HabitCard(status: HabitStatus, now: LocalTime, curriculum: Curriculu
   val colors = MaterialTheme.colorScheme
   val commit = rememberCommit(status.habit.id)
   val pick = status.pick
-  val practice = if (pick == null && Practices.appliesTo(status.habit.name, status.habit.linkedPackage)) Practices.forDay(status.today) else null
+  val practice = if (status.habit.sessionKind == SessionKind.MEDITATION) Practices.forDay(status.today) else null
   // Reading: the book on the go is the title, and its line of the day the detail.
   val shelf = status.books
   val book = remember(shelf, status.today, status.doneToday, status.summary.daysOff) { shelf?.let { Books.day(it, status.today, status.doneToday, suggestedMinutes(status), status.summary.daysOff) } }
-  val bookTitle = book?.title?.takeIf { pick == null && practice == null }
+  val bookTitle = book?.title
   // Chores: today's motto, and the state the check to start with asks for.
-  val chores = if (pick == null && practice == null && shelf == null && Chores.appliesTo(status.habit.kind, status.habit.name, status.habit.icon)) Chores.day(status.today) else null
+  val chores = if (status.habit.sessionKind == SessionKind.CHORES) Chores.day(status.today) else null
   HabitSurface(status, commit, appear, onClick) {
     val area = pick?.let { curriculum.areaById[it.topic.area]?.name ?: it.topic.area }?.uppercase()
+    // While the day is open, the cue to start leads over what kind of topic it is.
+    val cue = status.habit.anchor?.takeIf { status.summary.dayOpen && lastCall(status, now) == null }?.let { Anchor.phrase(it).uppercase() }
     val state =
       when {
         commit.settled && status.doneToday -> "DONE"
         status.frozenToday -> "FROZEN"
-        else -> pick?.let { pickLabel(it.kind) }
+        else -> cue ?: pick?.let { pickLabel(it.kind) }
       }
     // The name leads only when the title is something else (the study topic, today's practice, the book, a chore).
     // Muted throughout; the state (new, a review, continuing, done) is in the accent. One line: at a
     // large font size it ends in an ellipsis rather than mid-word.
-    val lead = listOfNotNull(status.habit.name.uppercase().takeIf { pick != null || practice != null || bookTitle != null || chores != null })
+    // Next to the week there's little room: a cue ("AFTER BREAKFAST") takes all of it, the icon says
+    // which habit it is; a long name ("Meditation & Journaling") goes without its state, which the
+    // card's color and today's mark show too.
+    val lead = listOfNotNull(status.habit.name.uppercase().takeIf { !(compact && cue != null) && (pick != null || practice != null || bookTitle != null || chores != null) })
     val title = pick?.topic?.title ?: practice?.title ?: bookTitle ?: chores?.motto ?: status.habit.name
     val firstStep = pick?.topic?.hints?.firstOrNull() ?: practice?.steps?.firstOrNull() ?: book?.line ?: chores?.lead?.check
     val detail = (if (status.summary.dayOpen && lastCall(status, now) == null) firstStep else null) ?: contextLine(status, now)
@@ -599,7 +625,7 @@ private fun HabitCard(status: HabitStatus, now: LocalTime, curriculum: Curriculu
           HabitIconImage(status.habit.resolvedIcon, size = 22.dp, tint = colors.primary)
           Spacer(Modifier.width(10.dp))
           // The area makes way for the week here.
-          CardLabel(lead = lead, state = state, maxLines = 1, modifier = Modifier.weight(1f))
+          CardLabel(lead = lead, state = state?.takeIf { lead.isEmpty() || lead.first().length + 3 + it.length <= COMPACT_LABEL }, maxLines = 1, modifier = Modifier.weight(1f).then(if (cue != null) Modifier.semantics { contentDescription = "${status.habit.name}, ${cue.lowercase()}" } else Modifier))
           Spacer(Modifier.width(8.dp))
           WeekStrip(status.cells, status.today, cellSize = 12.dp, gap = 4.dp, missed = missed, commit = commit, pulse = pulse, daysOff = status.summary.daysOff)
         }
@@ -634,6 +660,21 @@ private fun HabitCard(status: HabitStatus, now: LocalTime, curriculum: Curriculu
         }
       }
     }
+  }
+}
+
+/** A paused habit: one quiet line, out of the way, with the way back. */
+@Composable
+private fun PausedCard(status: HabitStatus, onOpen: () -> Unit, onResume: () -> Unit, modifier: Modifier = Modifier) {
+  val muted = MaterialTheme.colorScheme.onSurfaceVariant
+  Row(
+    modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).clickable(onClickLabel = "Open ${status.habit.name}", role = Role.Button, onClick = onOpen).padding(horizontal = 20.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    HabitIconImage(status.habit.resolvedIcon, size = 22.dp, tint = muted)
+    Spacer(Modifier.width(10.dp))
+    CardLabel(lead = listOf(status.habit.name.uppercase(), "PAUSED"), maxLines = 1, modifier = Modifier.weight(1f))
+    TextAction("Resume", onClick = onResume, modifier = Modifier.semantics { contentDescription = "Resume ${status.habit.name}" })
   }
 }
 
@@ -676,7 +717,7 @@ private fun contextLine(status: HabitStatus, now: LocalTime): String {
     // A day off: no reminder times, just a kind word.
     status.summary.pausedToday -> Motivation.timeOffLine(status.today, salt = status.habit.id.toInt())
     status.doneToday -> "Done for today."
-    last != null -> "Last call was ${formatTime(last)}." + if (status.streak > 0) " ${dayCount(status.streak)} on the line." else ""
+    last != null -> "Last call was ${formatTime(last)}." + (if (status.streak > 0) " ${dayCount(status.streak)} on the line." else "") + " ${status.habit.sessionKind.least}"
     else -> {
       val next = status.habit.reminderTimesOn(status.today).firstOrNull { it.isAfter(now) }
       if (next != null) "Next reminder at ${formatTime(next)}." else "No more reminders today."

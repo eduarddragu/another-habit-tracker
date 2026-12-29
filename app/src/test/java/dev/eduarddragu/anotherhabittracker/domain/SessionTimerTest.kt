@@ -103,14 +103,16 @@ class SessionTimerTest {
     assertEquals(15, SessionTimer.doneMinutes(120, HabitKind.SIMPLE, 15))
     assertEquals("a focus session's real length", 25, SessionTimer.doneMinutes(25, HabitKind.SIMPLE, 20))
     assertEquals(5, SessionTimer.doneMinutes(37, HabitKind.SIMPLE))
+    assertEquals("a bad day's least isn't the new usual", 10, SessionTimer.doneMinutes(2, HabitKind.SIMPLE, 10))
     assertNull(SessionTimer.doneMinutes(null, HabitKind.SIMPLE, 15))
   }
 
   @Test
   fun aShortSessionCountsFromHalfItsLength() {
-    assertEquals(5, SessionTimer.minimumMinutes(30 * min))
-    assertEquals(2, SessionTimer.minimumMinutes(5 * min))
-    assertEquals(1, SessionTimer.minimumMinutes(1 * min))
+    assertEquals(5, SessionTimer.minimumMinutes(30 * min, SessionKind.STUDY))
+    assertEquals(2, SessionTimer.minimumMinutes(5 * min, SessionKind.STUDY))
+    assertEquals(1, SessionTimer.minimumMinutes(1 * min, SessionKind.STUDY))
+    assertEquals("what the last call offers counts on the timer too", 2, SessionTimer.minimumMinutes(20 * min, SessionKind.READING))
     val meditation = SessionTimer.start(2, "Meditation", null, day, 5, start)
     assertEquals("ended at 4:55", 4, meditation.finish(start + 4 * min + 55_000).minutesToLog(start + 6 * min))
     assertNull(meditation.finish(start + 1 * min + 30_000).minutesToLog(start + 6 * min))
@@ -124,9 +126,9 @@ class SessionTimerTest {
     assertTrue("no pen in a meditation", "pen" !in SessionTimer.line(meditation, start + min).lowercase())
     assertEquals("Five minutes. Finish the thought.", SessionTimer.line(study, start + 41 * min))
     // Five minutes long: the wind-down is its last third, not all of it.
-    assertEquals("Almost done. Stay with the breath.", SessionTimer.line(meditation, start + 4 * min))
-    assertTrue(SessionTimer.line(meditation, start + 2 * min) != "Almost done. Stay with the breath.")
-    assertEquals("Time. Open your eyes slowly.", SessionTimer.line(meditation.finish(start + 5 * min), start + 5 * min))
+    assertEquals("Almost done. Stay with it.", SessionTimer.line(meditation, start + 4 * min))
+    assertTrue(SessionTimer.line(meditation, start + 2 * min) != "Almost done. Stay with it.")
+    assertEquals("Time. Look up slowly.", SessionTimer.line(meditation.finish(start + 5 * min), start + 5 * min))
     assertEquals("Time's up. Keep going if it flows.", SessionTimer.line(meditation, start + 6 * min))
     assertEquals("About 7 min more than planned. Nice.", SessionTimer.line(meditation.finish(start + 12 * min), start + 12 * min))
     assertEquals(SessionKind.STUDY, SessionKind.guess("topic"))

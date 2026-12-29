@@ -1,5 +1,7 @@
 package dev.eduarddragu.anotherhabittracker.ui.home
 
+import dev.eduarddragu.anotherhabittracker.domain.SessionKind
+import dev.eduarddragu.anotherhabittracker.data.sessionKind
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
@@ -8,6 +10,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.widthIn
 import dev.eduarddragu.anotherhabittracker.domain.Books
 import dev.eduarddragu.anotherhabittracker.domain.Chores
+import dev.eduarddragu.anotherhabittracker.domain.Journal
 import dev.eduarddragu.anotherhabittracker.domain.Practices
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +62,7 @@ import dev.eduarddragu.anotherhabittracker.reminders.Sessions
 import dev.eduarddragu.anotherhabittracker.reminders.endsAtClock
 import dev.eduarddragu.anotherhabittracker.theme.NumeralsDisplay
 import dev.eduarddragu.anotherhabittracker.ui.components.DayCard
+import dev.eduarddragu.anotherhabittracker.ui.components.JournalPrompt
 import dev.eduarddragu.anotherhabittracker.ui.components.NumberedSteps
 import dev.eduarddragu.anotherhabittracker.ui.components.TextAction
 import dev.eduarddragu.anotherhabittracker.ui.components.cardOutline
@@ -186,13 +190,14 @@ fun SessionCard(
     // topic and its questions, today's practice and its steps, the chores and their checks, the book
     // and its line.
     val habit = status?.habit
-    val practice = if (topic == null && habit != null && Practices.appliesTo(habit.name, habit.linkedPackage)) Practices.forDay(session.day) else null
-    val chores = if (topic == null && practice == null && habit != null && Chores.appliesTo(habit.kind, habit.name, habit.icon)) Chores.day(session.day) else null
-    val shelf = status?.books?.takeIf { topic == null && practice == null && chores == null }
+    val practice = if (habit?.sessionKind == SessionKind.MEDITATION) Practices.forDay(session.day) else null
+    val chores = if (habit?.sessionKind == SessionKind.CHORES) Chores.day(session.day) else null
+    val shelf = status?.books
     val book = remember(shelf, session.day) { shelf?.let { Books.day(it, session.day, status.doneToday, suggestedMinutes(status), status.summary.daysOff) } }
     Text(topic?.title ?: practice?.title ?: chores?.motto ?: shelf?.current?.title ?: (habit?.name ?: "Session"), style = MaterialTheme.typography.headlineSmall)
     val steps = topic?.hints ?: practice?.steps ?: chores?.checks?.map { it.check }
     steps?.takeIf { it.isNotEmpty() }?.let { NumberedSteps(it, startDelay = 120L) }
+    if (practice != null && habit != null) Journal.promptFor(habit.name, session.day)?.let { JournalPrompt(it) }
     if (book != null && shelf?.current != null) Text(book.line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
       when (phase) {

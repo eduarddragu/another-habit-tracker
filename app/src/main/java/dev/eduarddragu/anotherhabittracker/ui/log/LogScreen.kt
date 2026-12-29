@@ -1,5 +1,7 @@
 package dev.eduarddragu.anotherhabittracker.ui.log
 
+import dev.eduarddragu.anotherhabittracker.domain.SessionKind
+import dev.eduarddragu.anotherhabittracker.data.sessionKind
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -189,7 +191,7 @@ fun LogScreen(
   val habit = current.habit
   val study = habit.kind == HabitKind.STUDY
   // Reading habits name their book (track) and its author (module), and can finish it here.
-  val reading = Books.appliesTo(habit.kind, habit.name, habit.icon)
+  val reading = habit.sessionKind == SessionKind.READING
   val haptics = LocalHapticFeedback.current
 
   // The day is fixed when the form opens: left open across midnight, it still logs for the day it said.
@@ -203,6 +205,8 @@ fun LogScreen(
   var score by rememberSaveable { mutableStateOf<Int?>(null) }
   // A new log starts on the habit's usual length, so the common case is one tap on Save.
   var minutes by rememberSaveable { mutableStateOf(prefillMinutes ?: SessionTimer.defaultMinutes(habit.kind, habit.sessionMinutes).takeIf { !editing }) }
+  // The least that counts comes first, so a bad day has a way in that isn't a freeze.
+  val presets = listOf(habit.sessionKind.leastMinutes) + (SessionTimer.presets(habit.kind, habit.sessionMinutes) - habit.sessionKind.leastMinutes)
   var note by rememberSaveable { mutableStateOf("") }
   // Other curriculum topics touched in the session, as ids joined by commas: a label for reports,
   // never a mark (the review dates follow the session's own topic and score only).
@@ -395,7 +399,6 @@ fun LogScreen(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           // Minutes are optional and picked from presets: a tap selects, a second tap clears.
           // A session's real length stays as it was, before the presets, rather than rounded into one.
-          val presets = SessionTimer.presets(habit.kind, habit.sessionMinutes)
           val chips = listOfNotNull(prefillMinutes?.takeIf { it !in presets }) + presets
           chips.forEach { preset ->
             FilterChip(
@@ -535,7 +538,7 @@ fun LogScreen(
   if (typingMinutes) {
     CustomMinutesDialog(
       // A preset stays out of the field: the dialog only edits what it set.
-      initial = minutes?.takeIf { it !in listOfNotNull(prefillMinutes) + SessionTimer.presets(habit.kind, habit.sessionMinutes) },
+      initial = minutes?.takeIf { it !in listOfNotNull(prefillMinutes) + presets },
       onSet = {
         haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
         minutes = it

@@ -1,6 +1,11 @@
 package dev.eduarddragu.anotherhabittracker.ui.detail
 
+import dev.eduarddragu.anotherhabittracker.domain.SessionKind
+import dev.eduarddragu.anotherhabittracker.data.sessionKind
+import dev.eduarddragu.anotherhabittracker.ui.components.PausedRow
 import dev.eduarddragu.anotherhabittracker.data.reminderTimesOn
+import dev.eduarddragu.anotherhabittracker.domain.Journal
+import dev.eduarddragu.anotherhabittracker.ui.components.JournalPrompt
 import java.time.LocalTime
 import dev.eduarddragu.anotherhabittracker.domain.Motivation
 import dev.eduarddragu.anotherhabittracker.domain.formatDuration
@@ -238,6 +243,9 @@ fun HabitDetailScreen(
         IconButton(onClick = onSettings, modifier = Modifier.offset(x = 12.dp)) { Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
       }
     }
+    status.habit.pausedOn?.let { since ->
+      item(key = "paused") { PausedRow(since, onResume = { viewModel.setPaused(false) { undo -> onUndoable("${status.habit.name} is back.", undo) } }, modifier = Modifier.gutter().rise(arrival[1], 16.dp)) }
+    }
     item(key = "streak") {
       StreakBlock(
         status,
@@ -268,7 +276,7 @@ fun HabitDetailScreen(
       }
     }
     // Meditation gets today's practice, with its actions inside the card like the study topic.
-    val practice = if (!study && Practices.appliesTo(status.habit.name, status.habit.linkedPackage)) Practices.forDay(status.today) else null
+    val practice = if (status.habit.sessionKind == SessionKind.MEDITATION) Practices.forDay(status.today) else null
     // Reading gets the book on the go, and a line about where it stands.
     val shelf = status.books
     if (practice != null) {
@@ -278,7 +286,7 @@ fun HabitDetailScreen(
         val book = remember(shelf, status.today, status.doneToday, status.summary.daysOff) { Books.day(shelf, status.today, status.doneToday, suggestedMinutes(status), status.summary.daysOff) }
         TodaysBook(status, book, onLog = onLog, onStart = onStart, modifier = Modifier.gutter().rise(arrival[2], 32.dp))
       }
-    } else if (!study && Chores.appliesTo(status.habit.kind, status.habit.name, status.habit.icon)) {
+    } else if (status.habit.sessionKind == SessionKind.CHORES) {
       item(key = "chores") { TodaysChores(status, Chores.day(status.today), onLog = onLog, onStart = onStart, modifier = Modifier.gutter().rise(arrival[2], 32.dp)) }
     } else if (!study) {
       item(key = "today") { TodaysHabit(status, onLog = onLog, onStart = onStart, modifier = Modifier.gutter().rise(arrival[2], 32.dp)) }
@@ -459,6 +467,7 @@ private fun TodaysPractice(status: HabitStatus, practice: Practice, onLog: () ->
     CardLabel(lead = listOf("PRACTICE"), state = if (status.doneToday) "DONE" else "TODAY")
     Text(practice.title, style = MaterialTheme.typography.headlineSmall)
     NumberedSteps(practice.steps, startDelay = 560L)
+    Journal.promptFor(status.habit.name, status.today)?.let { JournalPrompt(it) }
     DayActions(status, onLog, onStart)
   }
 }
@@ -491,6 +500,7 @@ private fun TodaysHabit(status: HabitStatus, onLog: () -> Unit, onStart: ((Int) 
       when {
         status.doneToday -> "Done for today."
         status.frozenToday -> "Frozen today. The streak is safe."
+        status.habit.pausedOn != null -> "Paused. You can still log a session."
         status.summary.pausedToday -> Motivation.timeOffLine(status.today, salt = status.habit.id.toInt())
         else -> status.habit.reminderTimesOn(status.today).firstOrNull { it.isAfter(now) }?.let { "Next reminder at ${formatTime(it)}." } ?: "No more reminders today."
       }
@@ -612,19 +622,19 @@ private fun TodaysTopic(
           return@Column
         }
         val area = (curriculum.areaById[pick.topic.area]?.name ?: pick.topic.area).uppercase()
-        val state = if (status.doneToday) "DONE" else if (pick.kind == PickKind.CERT) "TODAY" else pickLabel(pick.kind)
+        val state = if (status.doneToday) "DONE" else pickLabel(pick.kind)
         // The curriculum link sits on the label's line, top right: the actions below stay on one row.
         // Reviews waiting are the reason to open it, so it says how many.
         val due = remember(status.topicMarks, status.today, status.summary.daysOff) { TopicPicker.dueReviews(curriculum, status.topicMarks.values.toList(), status.today, status.summary.daysOff).size }
         Row(Modifier.fillMaxWidth()) {
           // While on a cert, reviews wait for it to end: a count that only grows would read as a backlog.
-          Box(Modifier.weight(1f).alignByBaseline()) { CardLabel(lead = listOf(if (pick.kind == PickKind.CERT) "EXAM" else "TOPIC"), state = state, trail = listOf(area)) }
+          Box(Modifier.weight(1f).alignByBaseline()) { CardLabel(lead = listOf("TOPIC"), state = state, trail = listOf(area)) }
           TextAction(if (due > 0 && pick.kind != PickKind.CERT) "$due due" else "Curriculum", onClick = onCurriculum, vertical = 4.dp, modifier = Modifier.alignByBaseline())
         }
         Text(pick.topic.title, style = MaterialTheme.typography.headlineSmall)
-        // A cert's first line is the countdown to the exam: a line of its own, not a question.
+        // A cert's first line is the countdown to the exam: a line of its own in the label's type, not a question.
         val cert = pick.kind == PickKind.CERT
-        if (cert) Text(pick.topic.hints.first(), style = MaterialTheme.typography.titleMedium)
+        if (cert) CardLabel(state = pick.topic.hints.first().trimEnd('.').uppercase())
         // The questions arrive one at a time.
         NumberedSteps(if (cert) pick.topic.hints.drop(1) else pick.topic.hints, startDelay = if (pick.topic.id == firstTopic) 560L else 120L)
         // A topic coming back: what happened last time, so the notes don't have to be dug out of Recent.

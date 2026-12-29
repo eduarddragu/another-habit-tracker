@@ -1,5 +1,6 @@
 package dev.eduarddragu.anotherhabittracker.data
 
+import dev.eduarddragu.anotherhabittracker.domain.SessionKind
 import androidx.room.withTransaction
 import dev.eduarddragu.anotherhabittracker.domain.BackupFile
 import dev.eduarddragu.anotherhabittracker.domain.Books
@@ -51,7 +52,7 @@ data class HabitStatus(
   val since: LocalDate? = null,
   /** Today's topic was chosen by hand (keep going, or a review picked from the curriculum). */
   val focused: Boolean = false,
-  /** Reading habits only (Books.appliesTo): the book on the go and the read list. */
+  /** Reading habits only (SessionKind.READING): the book on the go and the read list. */
   val books: Shelf? = null,
 ) {
   val today: LocalDate
@@ -188,6 +189,28 @@ class HabitRepository(
       if (lastDay.isBefore(row.start)) db.timeOff().delete(id) else db.timeOff().update(row.copy(end = lastDay))
     }
 
+  /**
+   * Back from [period], from zero: it ends yesterday and every habit's streak and numbers count from
+   * today. Nothing is deleted. Hands back each habit's previous fresh start, for [undoFresh].
+   */
+  suspend fun startFresh(period: TimeOffPeriod): Map<Long, LocalDate?> =
+    db.withTransaction {
+      val before = db.habits().all().associate { it.id to it.freshStart }
+      endTimeOff(period.id, today().minusDays(1))
+      db.habits().startFresh(today())
+      before
+    }
+
+  /** An undo of [startFresh]. In the app's scope, like [restoreTimeOff]. */
+  fun undoFresh(period: TimeOffPeriod, before: Map<Long, LocalDate?>) {
+    scope.launch {
+      db.withTransaction {
+        before.forEach { (id, day) -> db.habits().byId(id)?.let { db.habits().update(it.copy(freshStart = day)) } }
+        startTimeOff(period.start, period.end)
+      }
+    }
+  }
+
   suspend fun deleteTimeOff(id: Long) = db.timeOff().delete(id)
 
   /**
@@ -233,7 +256,8 @@ class HabitRepository(
     db.withTransaction {
       val periods = db.timeOff().all().map { it.toPeriod() }
       if (periods.any { it.contains(day) }) return@withTransaction null
-      val records = db.entries().forHabit(habitId)
+      val freshStart = db.habits().byId(habitId)?.freshStart?.let { minOf(it, today()) }
+      val records = db.entries().forHabit(habitId).filter { freshStart == null || !it.day.isBefore(freshStart) }
       val sessions = records.filter { it.type == EntryType.SESSION }.map { it.day }.toSet()
       val all = records.filter { it.type == EntryType.FREEZE }.map { it.day }.toSet()
       // The week's freeze is judged as the summary judges it, so the button and this agree.
@@ -263,6 +287,19 @@ class HabitRepository(
   }
 
   suspend fun updateHabit(habit: Habit) = db.habits().update(habit)
+
+  /** Pauses the habit from today, or brings it back ([resumed]). The habit as it was, for [undoPause]; null when nothing changed. */
+  suspend fun setPaused(habitId: Long, paused: Boolean): Habit? =
+    db.withTransaction {
+      val habit = db.habits().byId(habitId)?.takeIf { (it.pausedOn != null) != paused } ?: return@withTransaction null
+      db.habits().update(if (paused) habit.copy(pausedOn = today()) else habit.resumed(today()))
+      habit
+    }
+
+  /** An undo of [setPaused]. In the app's scope, like [undoKnown]. */
+  fun undoPause(before: Habit) {
+    scope.launch { db.withTransaction { db.habits().byId(before.id)?.let { db.habits().update(it.copy(pausedOn = before.pausedOn, freshStart = before.freshStart)) } } }
+  }
 
   /** Keeps going on [topicId] today instead of the picker's topic; null goes back to the picker. */
   fun keepGoing(habitId: Long, topicId: String?) = focus.set(habitId, topicId?.let { Focus(today(), it) })
@@ -414,19 +451,19 @@ class HabitRepository(
 
   private fun status(habit: Habit, entries: List<Entry>, today: LocalDate, paused: Set<LocalDate> = emptySet(), timeOff: List<TimeOffPeriod> = emptyList()): HabitStatus {
     val records = entries.map { LogRecord(it.day, it.type, it.score, it.minutes, it.topicId, it.track, it.module) }
-    val built = HabitSummaries.build(habit.kind, records, today, paused) { curriculum }
+    val built = HabitSummaries.build(habit.kind, records, today, paused, habit.freshStart) { curriculum }
     // A "keep going" choice for today, or a topic held through time off, replaces the picker's topic
     // everywhere: screens, widget, reminders.
     val chosen = focus.all.value[habit.id]
     val cert = curriculum.certs.firstOrNull { it.id == habit.certId }?.let { Certs.pick(it, habit.examDate, today) }
     val topic = TodaysTopics.resolve(habit.kind, built.pick, built.topicMarks, records, today, chosen?.day, chosen?.topicId, timeOff, curriculum, cert)
-    val summary = built.copy(pick = topic.pick)
+    val summary = built.copy(pick = topic.pick).let { if (habit.pausedOn != null) it.onPause(habit.pausedOn) else it }
     // Sessions and freezes: both are things he did on a day, and both can be taken back from Recent.
     val sessionDays = entries.filter { it.type == EntryType.SESSION }.map { it.day }.toSet()
     val recent = entries.filter { it.type == EntryType.SESSION || (it.type == EntryType.FREEZE && it.day !in sessionDays) }.sortedWith(compareByDescending<Entry> { it.day }.thenByDescending { it.loggedAt })
     // A finished book is a mark, not something done on a day: it doesn't move where the history starts.
-    val since = entries.filter { it.type != EntryType.FINISHED }.minOfOrNull { it.day }
-    val books = if (Books.appliesTo(habit.kind, habit.name, habit.icon)) Books.shelf(records) else null
+    val since = entries.filter { it.type != EntryType.FINISHED }.minOfOrNull { it.day }?.let { maxOf(it, habit.freshStart ?: it) }
+    val books = if (habit.sessionKind == SessionKind.READING) Books.shelf(records).copy(restart = habit.freshStart) else null
     return HabitStatus(habit, summary, recent, since = since, focused = topic.focused, books = books)
   }
 }

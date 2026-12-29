@@ -20,6 +20,8 @@ class BooksTest {
     assertTrue(Books.appliesTo(HabitKind.SIMPLE, "Read before bed", null))
     assertTrue(Books.appliesTo(HabitKind.SIMPLE, "Novels", HabitIcon.BOOKMARK.name))
     assertFalse(Books.appliesTo(HabitKind.SIMPLE, "Meditation", HabitIcon.LOTUS.name))
+    assertFalse(Books.appliesTo(HabitKind.SIMPLE, "Get ready for bed", HabitIcon.MOON.name))
+    assertFalse(Books.appliesTo(HabitKind.SIMPLE, "Bake bread", null))
     // Study has its own course or book field.
     assertFalse(Books.appliesTo(HabitKind.STUDY, "Reading papers", null))
   }
@@ -167,6 +169,7 @@ class BooksTest {
     val off = setOf(today.minusDays(3), today.minusDays(2))
     assertEquals(BookSituation.RESTING, Books.situation(shelf, today, false, off))
     assertEquals(BookSituation.READ_TODAY, Books.situation(shelf, today, true, off))
+    assertEquals("back from a pause", BookSituation.RESTING, Books.situation(shelf.copy(restart = today.minusDays(1)), today, false))
     // Days off before the last read change nothing.
     assertEquals(BookSituation.AWAY, Books.situation(shelf, today, false, setOf(today.minusDays(5))))
   }

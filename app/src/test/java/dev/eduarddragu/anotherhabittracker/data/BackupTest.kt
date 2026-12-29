@@ -1,13 +1,17 @@
 package dev.eduarddragu.anotherhabittracker.data
 
+import dev.eduarddragu.anotherhabittracker.backup.setAside
 import dev.eduarddragu.anotherhabittracker.domain.BackupException
 import dev.eduarddragu.anotherhabittracker.domain.Backups
 import dev.eduarddragu.anotherhabittracker.domain.EntryType
 import dev.eduarddragu.anotherhabittracker.domain.HabitKind
+import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
+import kotlin.io.path.createTempDirectory
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,8 +19,8 @@ import org.junit.Test
 class BackupTest {
   private val habits =
     listOf(
-      Habit(id = 1, name = "Study", kind = HabitKind.STUDY, reminderTimes = "09:30,21:30", position = 0, icon = "BOOK", certId = "cert-aws-saa-c03", examDate = LocalDate.of(2026, 12, 15)),
-      Habit(id = 2, name = "Meditation", kind = HabitKind.SIMPLE, reminderTimes = "08:00", linkedPackage = "meditofoundation.medito", position = 1, weekendReminderTimes = "10:00,16:00", sessionMinutes = 20),
+      Habit(id = 1, name = "Study", kind = HabitKind.STUDY, reminderTimes = "09:30,21:30", position = 0, icon = "BOOK", certId = "cert-aws-saa-c03", examDate = LocalDate.of(2026, 12, 15), freshStart = LocalDate.of(2026, 9, 25)),
+      Habit(id = 2, name = "Meditation", kind = HabitKind.SIMPLE, reminderTimes = "08:00", linkedPackage = "meditofoundation.medito", position = 1, weekendReminderTimes = "10:00,16:00", sessionMinutes = 20, anchor = "lunch", pausedOn = LocalDate.of(2026, 9, 26)),
     )
   private val entries =
     listOf(
@@ -33,6 +37,27 @@ class BackupTest {
   private fun decode(text: String) = Backups.decode(text, today)
 
   private fun withTimeOff(vararg periods: TimeOffRow) = Backups.encode(backupOf(habits, entries, now, 21, timeOff = periods.toList()))
+
+  @Test
+  fun resumingStartsFromZeroUnlessItIsTheSameDay() {
+    val paused = habits[1].copy(freshStart = LocalDate.of(2026, 9, 1))
+    assertEquals(paused.copy(pausedOn = null, freshStart = today), paused.resumed(today))
+    assertEquals("paused by mistake", paused.copy(pausedOn = null), paused.resumed(paused.pausedOn!!))
+  }
+
+  @Test
+  fun theLastCopyIsSetAsideWhenTheDatabaseIsNew() {
+    val dir = createTempDirectory().toFile()
+    try {
+      assertFalse("a first launch has nothing to keep", setAside(dir, 5))
+      File(dir, Backups.NIGHTLY_NAME).writeText(good)
+      assertTrue(setAside(dir, 7))
+      assertEquals(listOf("before-import-7.json"), dir.list()!!.toList())
+      assertEquals(good, File(dir, "before-import-7.json").readText())
+    } finally {
+      dir.deleteRecursively()
+    }
+  }
 
   @Test
   fun roundTripPreservesEveryField() {
@@ -84,6 +109,9 @@ class BackupTest {
         "newer version" to good.replace("\"version\": ${Backups.VERSION}", "\"version\": 99"),
         "version zero" to good.replace("\"version\": ${Backups.VERSION}", "\"version\": 0"),
         "unreadable exam date" to good.replace("\"examDate\": \"2026-12-15\"", "\"examDate\": \"soon\""),
+        "unreadable fresh start" to good.replace("\"freshStart\": \"2026-09-25\"", "\"freshStart\": \"soon\""),
+        "unreadable pause" to good.replace("\"pausedOn\": \"2026-09-26\"", "\"pausedOn\": \"soon\""),
+        "fresh start at the end of time" to good.replace("\"freshStart\": \"2026-09-25\"", "\"freshStart\": \"+999999999-12-31\""),
         "no habits" to Backups.encode(backupOf(emptyList(), emptyList(), now, 21)),
         "duplicate habit ids" to good.replace("\"id\": 2,", "\"id\": 1,"),
         "duplicate entry ids" to good.replace("\"id\": 12,", "\"id\": 10,"),

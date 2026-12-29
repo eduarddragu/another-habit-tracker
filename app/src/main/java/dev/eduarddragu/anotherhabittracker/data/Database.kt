@@ -1,5 +1,8 @@
 package dev.eduarddragu.anotherhabittracker.data
 
+import androidx.sqlite.execSQL
+import androidx.sqlite.SQLiteConnection
+import dev.eduarddragu.anotherhabittracker.domain.SessionKind
 import android.content.Context
 import androidx.room.AutoMigration
 import androidx.room.migration.AutoMigrationSpec
@@ -45,6 +48,12 @@ data class Habit(
   val certId: String? = null,
   /** The day of [certId]'s exam. Added in schema version 7. */
   val examDate: LocalDate? = null,
+  /** Streak, freezes and numbers count from this day (see HabitSummaries.build); null counts everything. Added in schema version 8. */
+  val freshStart: LocalDate? = null,
+  /** What it comes after in the day ("lunch"), the cue to start it (see domain Anchor), if any. Added in schema version 8. */
+  val anchor: String? = null,
+  /** The day it was paused, until resumed: nothing nags about it and nothing counts it. Added in schema version 8. */
+  val pausedOn: LocalDate? = null,
 )
 
 /** A stretch of days off (see domain TimeOff); [end] null while open. Added in schema version 4. */
@@ -107,6 +116,12 @@ fun Habit.reminderTimesOn(day: LocalDate): List<java.time.LocalTime> =
 val Habit.resolvedIcon: HabitIcon
   get() = HabitIcon.resolve(icon, kind, linkedPackage)
 
+val Habit.sessionKind: SessionKind
+  get() = SessionKind.of(kind, name, icon, linkedPackage)
+
+/** Back from a pause, with the streak from zero; a pause taken back on its own day changes nothing. */
+fun Habit.resumed(today: LocalDate): Habit = copy(pausedOn = null, freshStart = if (pausedOn == today) freshStart else today)
+
 class Converters {
   @TypeConverter fun dayToLong(day: LocalDate): Long = day.toEpochDay()
 
@@ -135,13 +150,13 @@ interface HabitDao {
 
   @Query("SELECT COUNT(*) FROM habits") suspend fun count(): Int
 
-  @Insert suspend fun insert(habit: Habit): Long
-
   @Insert suspend fun insertAll(habits: List<Habit>)
 
   @Query("DELETE FROM habits") suspend fun deleteAll()
 
   @Update suspend fun update(habit: Habit)
+
+  @Query("UPDATE habits SET freshStart = :day") suspend fun startFresh(day: LocalDate)
 }
 
 @Dao
@@ -172,7 +187,7 @@ interface EntryDao {
   entities = [Habit::class, Entry::class, TimeOffRow::class],
   version = DB_SCHEMA,
   exportSchema = true,
-  autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5, spec = AddReading::class), AutoMigration(from = 5, to = 6, spec = AddChores::class), AutoMigration(from = 6, to = 7)],
+  autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5, spec = AddReading::class), AutoMigration(from = 5, to = 6, spec = AddChores::class), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8, spec = AddJournaling::class)],
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -183,7 +198,15 @@ abstract class AppDatabase : RoomDatabase() {
   abstract fun timeOff(): TimeOffDao
 
   companion object {
-    fun create(context: Context): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, "habits.db").build()
+    /** [onCreated] runs when the file is created, before anything can read it: a first launch, or a damaged file that Android deleted. */
+    fun create(context: Context, onCreated: () -> Unit): AppDatabase =
+      Room.databaseBuilder(context, AppDatabase::class.java, "habits.db")
+        .addCallback(
+          object : RoomDatabase.Callback() {
+            override fun onCreate(db: SupportSQLiteDatabase) = onCreated()
+          }
+        )
+        .build()
   }
 }
 
@@ -195,7 +218,7 @@ abstract class AppDatabase : RoomDatabase() {
  */
 class AddReading : AutoMigrationSpec {
   override fun onPostMigrate(db: SupportSQLiteDatabase) {
-    for ((first, habit) in listOf(STUDY_FIRST_TIMES to STUDY, MEDITATION_FIRST_TIMES to MEDITATION)) {
+    for ((first, habit) in listOf(STUDY_FIRST_TIMES to STUDY, MEDITATION_FIRST_TIMES to MEDITATION.copy(name = "Meditation"))) {
       db.execSQL(
         "UPDATE habits SET reminderTimes = ?, weekendReminderTimes = ? WHERE name = ? AND reminderTimes = ? AND weekendReminderTimes IS NULL",
         arrayOf<Any>(habit.reminderTimes, habit.weekendReminderTimes!!, habit.name, first),
@@ -213,6 +236,17 @@ class AddReading : AutoMigrationSpec {
 class AddChores : AutoMigrationSpec {
   override fun onPostMigrate(db: SupportSQLiteDatabase) {
     insertOnce(db, CHORES)
+  }
+}
+
+/**
+ * Schema 8 adds the fresh start day, the anchor and the pause, and turns Meditation into Meditation & Journaling: ten minutes
+ * unless it already has its own length. One renamed by hand stays as it is.
+ */
+class AddJournaling : AutoMigrationSpec {
+  // On the connection, not on SupportSQLiteDatabase like the older ones: MigrationTest runs it on the JVM.
+  override fun onPostMigrate(connection: SQLiteConnection) {
+    connection.execSQL("UPDATE habits SET name = '${MEDITATION.name}', sessionMinutes = COALESCE(sessionMinutes, ${MEDITATION.sessionMinutes}) WHERE name = 'Meditation'")
   }
 }
 
@@ -236,12 +270,12 @@ val STUDY = Habit(name = "Study", kind = HabitKind.STUDY, reminderTimes = "17:30
 
 val MEDITATION =
   Habit(
-    name = "Meditation",
+    name = "Meditation & Journaling",
     kind = HabitKind.SIMPLE,
     reminderTimes = "13:00,18:30,21:45",
     weekendReminderTimes = MEDITATION_FIRST_TIMES,
-    linkedPackage = "meditofoundation.medito",
     icon = HabitIcon.LOTUS.name,
+    sessionMinutes = 10,
   )
 
 val READING =

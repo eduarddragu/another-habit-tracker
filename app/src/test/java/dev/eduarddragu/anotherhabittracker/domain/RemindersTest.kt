@@ -5,6 +5,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -88,6 +89,45 @@ class RemindersTest {
     val noStreak = ReminderMessages.text("Meditation", HabitKind.SIMPLE, Tone.LAST_CALL, 0, day, 3)
     assertTrue(noStreak.title.endsWith("last call"))
     assertTrue(noStreak.body.contains("Meditation"))
+  }
+
+  @Test
+  fun theAnchorLeadsTheFirstReminderAndTheLastCallOffersTheLeast() {
+    val day = LocalDate.of(2026, 10, 10)
+    fun text(slot: Int, count: Int, anchor: String?) =
+      ReminderMessages.text("Reading", HabitKind.SIMPLE, ReminderPlan.tone(slot, count), 3, day, slot, openingBody = "Find the page.", minutes = 20, anchor = anchor, session = SessionKind.READING)
+    assertEquals("Today: Reading", text(0, 3, null).title)
+    val lead = Anchor.lead("lunch", SessionKind.READING, "Reading", day, 20)
+    assertEquals(ReminderText(lead, "Find the page.\n3 days so far."), text(0, 3, "lunch"))
+    assertEquals("the only reminder of the day stays calm", ReminderText(lead, "Find the page.\n3 days so far."), text(0, 1, "lunch"))
+    assertEquals("Reading · last call", text(2, 3, "lunch").title)
+    assertTrue(text(2, 3, "lunch").body.endsWith("One page counts."))
+    assertTrue("only the last call offers it", (0..1).none { "One page" in text(it, 3, "lunch").body })
+  }
+
+  @Test
+  fun everyAnchorLineIsAWholeSentence() {
+    val lines = SessionKind.entries.flatMap { kind -> (0L..5L).map { Anchor.lead("lunch", kind, "Stretching", LocalDate.of(2026, 10, 10).plusDays(it), 20) } }.distinct()
+    assertTrue("After lunch, 20 minutes with your book." in lines)
+    assertTrue("From lunch straight to a few pages." in lines)
+    assertTrue("said to him", Anchor.lead("brushing my teeth", SessionKind.READING, "Reading", LocalDate.of(2026, 10, 10), 20).contains("brushing your teeth"))
+    assertTrue(lines.toString(), lines.all { it.endsWith(".") && "{" !in it && "unch" in it })
+  }
+
+  @Test
+  fun theAnchorKeepsToItsTimeOfDay() {
+    val lunch = LocalTime.of(13, 0)
+    assertTrue(Anchor.fits(lunch, lunch) && Anchor.fits(LocalTime.of(14, 30), lunch))
+    assertFalse("a weekend list that starts in the morning", Anchor.fits(LocalTime.of(8, 0), lunch))
+    assertFalse(Anchor.fits(null, lunch))
+  }
+
+  @Test
+  fun theAnchorIsKeptWithoutItsAfter() {
+    assertEquals("lunch", Anchor.clean("  After lunch "))
+    assertEquals("afternoon tea", Anchor.clean("afternoon tea"))
+    assertNull(Anchor.clean("after "))
+    assertNull(Anchor.clean(" "))
   }
 
   @Test

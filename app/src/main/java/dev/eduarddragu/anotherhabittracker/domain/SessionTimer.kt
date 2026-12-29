@@ -14,13 +14,16 @@ enum class SessionPhase {
   FINISHED,
 }
 
-/** What a session is for: it sets the lines under the planet and how its end sounds. */
-enum class SessionKind {
-  STUDY,
-  MEDITATION,
-  READING,
-  CHORES,
-  OTHER;
+/**
+ * What a session is for: it sets the lines under the planet and how its end sounds, and the least that
+ * counts on a bad day ([leastMinutes], said by [least]), offered from the last call on.
+ */
+enum class SessionKind(val leastMinutes: Int, val least: String) {
+  STUDY(5, "No energy left? One question counts."),
+  MEDITATION(2, "No energy left? Two minutes count."),
+  READING(2, "No energy left? One page counts."),
+  CHORES(2, "No energy left? One thing put away counts."),
+  OTHER(2, "No energy left? Two minutes count.");
 
   companion object {
     fun of(kind: HabitKind, name: String, icon: String?, linkedPackage: String?): SessionKind =
@@ -133,7 +136,7 @@ data class FocusSession(
    */
   fun minutesToLog(now: Long): Int? {
     val minutes = (elapsed(now) / 60_000).toInt()
-    return minutes.takeIf { it >= SessionTimer.minimumMinutes(plannedMillis) }
+    return minutes.takeIf { it >= SessionTimer.minimumMinutes(plannedMillis, kind) }
   }
 
   /** The same session on a clock that moved by [millis]: every saved time moves with it. */
@@ -163,10 +166,10 @@ object SessionTimer {
   const val OVERTIME_MILLIS = 60 * 60_000L
 
   /**
-   * The least a session must run to count: [MIN_LOG_MINUTES], or half the planned length when that's
-   * shorter (a five-minute meditation ended at 4:55 still counts). At least a minute.
+   * The least a session must run to count: what counts on a bad day ([SessionKind.leastMinutes], the
+   * same the last call offers), or half the planned length when that's shorter (a five-minute meditation ended at 4:55 still counts). At least a minute.
    */
-  fun minimumMinutes(plannedMillis: Long): Int = minOf(MIN_LOG_MINUTES, maxOf(1, (plannedMillis / 60_000 / 2).toInt()))
+  fun minimumMinutes(plannedMillis: Long, kind: SessionKind): Int = minOf(kind.leastMinutes, maxOf(1, (plannedMillis / 60_000 / 2).toInt()))
 
   /**
    * Length choices: the log form's presets. A habit with its own session length gets half of it, it,
@@ -185,12 +188,12 @@ object SessionTimer {
   fun customMinutes(text: String): Int? = text.trim().toIntOrNull()?.takeIf { it in 1..Backups.MAX_MINUTES }
 
   /**
-   * What "Done" on a reminder logs: the last session's length, unless it was longer than the longest
-   * preset (one long day typed by hand), then the habit's usual length. Nothing when no session had
-   * minutes.
+   * What "Done" on a reminder logs: the last session's length, unless it was outside the presets (one
+   * long day typed by hand, or a bad day's two minutes), then the habit's usual length. Nothing when
+   * no session had minutes.
    */
   fun doneMinutes(last: Int?, kind: HabitKind, sessionMinutes: Int? = null): Int? =
-    last?.let { if (it > presets(kind, sessionMinutes).max()) defaultMinutes(kind, sessionMinutes) else it }
+    last?.let { if (it in presets(kind, sessionMinutes).let { p -> p.min()..p.max() }) it else defaultMinutes(kind, sessionMinutes) }
 
   /** What the settings offer as a habit's session length. */
   val LENGTHS = listOf(5, 10, 15, 20, 25, 30, 45, 60)
@@ -229,9 +232,9 @@ object SessionTimer {
       ),
       SessionKind.MEDITATION to Lines(
         listOf("Breathe. I'll keep time.", "Nothing to fix. Just notice.", "Thoughts come. Let them walk past.", "Eyes closed is fine. I'll ring."),
-        windDown = "Almost done. Stay with the breath.",
+        windDown = "Almost done. Stay with it.",
         paused = "Paused. Sit back down when you can.",
-        over = "Time. Open your eyes slowly.",
+        over = "Time. Look up slowly.",
       ),
       SessionKind.READING to Lines(
         listOf("Pages, not pixels.", "Phone face down. Book face up.", "One more page is how this works.", "I keep time. You keep reading."),

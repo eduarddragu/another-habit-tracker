@@ -1,5 +1,7 @@
 package dev.eduarddragu.anotherhabittracker.widget
 
+import dev.eduarddragu.anotherhabittracker.domain.SessionKind
+import dev.eduarddragu.anotherhabittracker.data.sessionKind
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -157,13 +159,15 @@ private fun describe(status: HabitStatus): String {
 }
 
 @Composable
-private fun TodayContent(statuses: List<HabitStatus>) {
+private fun TodayContent(all: List<HabitStatus>) {
+  // A paused habit isn't part of today at all.
+  val statuses = all.filter { it.habit.pausedOn == null }
   val context = LocalContext.current
   // A habit on a day off has nothing to do today: it counts neither as done nor as left.
   val counted = statuses.filterNot { it.summary.pausedToday }
   val done = counted.count { it.doneToday || it.frozenToday }
-  val tally = if (counted.isEmpty() && statuses.isNotEmpty()) "DAY OFF" else "$done OF ${counted.size}"
-  val today = statuses.firstOrNull()?.today
+  val tally = if (statuses.isEmpty() && all.isNotEmpty()) "PAUSED" else if (counted.isEmpty() && statuses.isNotEmpty()) "DAY OFF" else "$done OF ${counted.size}"
+  val today = all.firstOrNull()?.today
   val size = LocalSize.current
   val fontScale = context.resources.configuration.fontScale
   val fit = fit(statuses.size, size.width.value, size.height.value, fontScale)
@@ -194,7 +198,7 @@ private fun TodayContent(statuses: List<HabitStatus>) {
       }
       Spacer(GlanceModifier.height(if (fit.roomy) 6.dp else 2.dp))
     }
-    if (statuses.isEmpty()) Text("No habits yet.", style = TextStyle(color = WidgetColors.muted, fontSize = 13.sp), modifier = GlanceModifier.padding(start = 6.dp))
+    if (statuses.isEmpty()) Text(if (all.isEmpty()) "No habits yet." else "Everything is paused.", style = TextStyle(color = WidgetColors.muted, fontSize = 13.sp), modifier = GlanceModifier.padding(start = 6.dp))
     if (fit.roomy) {
       shown.forEach { status ->
         TodayRow(context, status)
@@ -238,8 +242,8 @@ private fun TodayRow(context: Context, status: HabitStatus) {
           status.summary.pausedToday -> "Day off"
           pick != null -> pick.topic.title
           book != null -> book
-          Practices.appliesTo(status.habit.name, status.habit.linkedPackage) -> Practices.forDay(status.today).title
-          Chores.appliesTo(status.habit.kind, status.habit.name, status.habit.icon) -> Chores.day(status.today).motto
+          status.habit.sessionKind == SessionKind.MEDITATION -> Practices.forDay(status.today).title
+          status.habit.sessionKind == SessionKind.CHORES -> Chores.day(status.today).motto
           else -> null
         }
       // Still open after the last call: the one hot state, in the accent like Home's card line.
@@ -292,7 +296,8 @@ private fun CompactRow(context: Context, status: HabitStatus, streakWidth: Float
 private fun WeekMarks(status: HabitStatus) {
   Row {
     Heatmap.weeks(status.today, 1).first().forEachIndexed { index, day ->
-      if (index > 0) Spacer(GlanceModifier.width(2.dp))
+      // The gap is the mark's own padding: Glance drops a row's children past the tenth, so spacers would cost the weekend.
+      val gap = if (index > 0) 2.dp else 0.dp
       val cell = day?.let { status.cells[it] } ?: Cell.Empty
       val (mark, color) =
         when {
@@ -302,7 +307,7 @@ private fun WeekMarks(status: HabitStatus) {
           day == status.today -> R.drawable.widget_mark_open to WidgetColors.accent
           else -> R.drawable.widget_mark_solid to WidgetColors.empty
         }
-      Image(provider = ImageProvider(mark), contentDescription = null, colorFilter = ColorFilter.tint(color), modifier = GlanceModifier.size(8.dp))
+      Image(provider = ImageProvider(mark), contentDescription = null, colorFilter = ColorFilter.tint(color), modifier = GlanceModifier.width(8.dp + gap).height(8.dp).padding(start = gap))
     }
   }
 }

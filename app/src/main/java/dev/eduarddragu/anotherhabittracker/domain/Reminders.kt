@@ -89,6 +89,44 @@ object ReminderPlan {
 
 data class ReminderText(val title: String, val body: String)
 
+/** What a habit comes after in the day: something already done daily is a better cue than a time. */
+object Anchor {
+  /** The longest one Home's compact label has room for, with "After" and without the habit's name. */
+  const val MAX_LENGTH = 20
+
+  /** As typed, without a leading "after" (the copy adds it); null when there's nothing left. */
+  fun clean(text: String): String? = text.trim().replace(Regex("^after(\\s+|$)", RegexOption.IGNORE_CASE), "").ifBlank { null }
+
+  fun phrase(anchor: String): String = "After $anchor"
+
+  /**
+   * Whether the day's [first] reminder is around the time the anchor was set for, the first one on
+   * weekdays: with other times at the weekend, "After lunch" would go out at eight in the morning.
+   */
+  fun fits(first: LocalTime?, weekdayFirst: LocalTime?): Boolean =
+    first != null && weekdayFirst != null && java.time.Duration.between(weekdayFirst, first).abs() <= java.time.Duration.ofHours(2)
+
+  // Placeholders: {after} "After lunch", {Anchor} "Lunch", {anchor} "lunch", {subject} the topic or the habit, {minutes}.
+  // An anchor is a noun or an -ing form ("brushing my teeth"): every line has to read well with both.
+  private val leads =
+    mapOf(
+      SessionKind.STUDY to listOf("{after}, {subject}.", "{subject}, right after {anchor}.", "{after}, {minutes} on {subject}."),
+      SessionKind.MEDITATION to listOf("{after}, {minutes} of quiet.", "{Anchor}, then sit down and breathe.", "{after}, do nothing for {minutes}."),
+      SessionKind.READING to listOf("{after}, {minutes} with your book.", "From {anchor} straight to a few pages.", "{after}, find a quiet corner and read."),
+      SessionKind.CHORES to listOf("{after}, give the place {minutes}.", "{Anchor}, then one lap around the house.", "Straight from {anchor} to one small thing around the house."),
+      SessionKind.OTHER to listOf("{after}, {minutes} of {subject}.", "{Anchor}, then {subject}."),
+    )
+
+  /** The first reminder's title, as a sentence built around the anchor; the same all day. */
+  fun lead(anchor: String, session: SessionKind, subject: String, day: LocalDate, minutes: Int?): String {
+    val pool = leads.getValue(session)
+    val line = pool[Math.floorMod(day.toEpochDay(), pool.size.toLong()).toInt()]
+    // Typed as his ("brushing my teeth"), said to him.
+    val cue = anchor.replace(Regex("\\bmy\\b", RegexOption.IGNORE_CASE), "your")
+    return withMinutes(line, minutes).replace("{after}", phrase(cue)).replace("{Anchor}", cue.replaceFirstChar { it.uppercase() }).replace("{anchor}", cue).replace("{subject}", subject)
+  }
+}
+
 /** Reminder copy. Picks are seeded by day and slot, so a re-posted reminder keeps its wording. */
 object ReminderMessages {
   private val studyNudges =
@@ -146,9 +184,12 @@ object ReminderMessages {
    * [nudgeBody] replaces the generic line of the reminders in between (e.g. a chores check). The last
    * call always talks about the streak. [slipped]: yesterday was missed with a streak alive before it
    * (HabitSummary.slipped). [minutes]: the habit's usual session, for the lines that name it; without
-   * it they say "a few minutes".
+   * it they say "a few minutes". [session]: what kind of session it is; its smallest one
+   * that counts closes the last call. With an [anchor] the first reminder's title is a sentence around
+   * it (Anchor.lead); when it's also the only one of the day it keeps the opening's calm body, since
+   * "gone at midnight" and "no energy left?" make no sense right after lunch.
    */
-  fun text(subject: String, kind: HabitKind, tone: Tone, streak: Int, day: LocalDate, slot: Int, openingBody: String? = null, nudgeBody: String? = null, slipped: Boolean = false, minutes: Int? = null): ReminderText {
+  fun text(subject: String, kind: HabitKind, tone: Tone, streak: Int, day: LocalDate, slot: Int, openingBody: String? = null, nudgeBody: String? = null, slipped: Boolean = false, minutes: Int? = null, anchor: String? = null, session: SessionKind? = null): ReminderText {
     val random = Random(day.toEpochDay() * 31 + slot)
     val streakLine =
       when {
@@ -157,14 +198,17 @@ object ReminderMessages {
         else -> "No streak yet. Today works."
       }
     fun String.filled() = withMinutes(this, minutes)
+    val least = session?.least?.let { "\n$it" }.orEmpty()
+    val opening = openingBody?.let { "$it\n$streakLine" } ?: streakLine
+    if (anchor != null && session != null && slot == 0) return ReminderText(Anchor.lead(anchor, session, subject, day, minutes), opening)
     return when (tone) {
-      Tone.OPENING -> ReminderText("Today: $subject", openingBody?.let { "$it\n$streakLine" } ?: streakLine)
+      Tone.OPENING -> ReminderText("Today: $subject", opening)
       Tone.NUDGE -> ReminderText(subject, nudgeBody ?: pool(kind, studyNudges, simpleNudges).random(random).filled().format(subject))
       Tone.PUSH -> ReminderText(subject, nudgeBody ?: pool(kind, studyPushes, simplePushes).random(random).filled().format(subject))
       Tone.LAST_CALL ->
         ReminderText(
           "$subject · last call",
-          (if (streak > 0) lastCallStreak else if (slipped) lastCallSlipped else lastCallNoStreak).random(random).format(subject, streak, dayCount(streak)),
+          (if (streak > 0) lastCallStreak else if (slipped) lastCallSlipped else lastCallNoStreak).random(random).format(subject, streak, dayCount(streak)) + least,
         )
     }
   }

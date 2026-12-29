@@ -9,10 +9,13 @@ import dev.eduarddragu.anotherhabittracker.data.Entry
 import dev.eduarddragu.anotherhabittracker.data.Habit
 import dev.eduarddragu.anotherhabittracker.data.HabitStatus
 import dev.eduarddragu.anotherhabittracker.data.reminderTimesOn
+import dev.eduarddragu.anotherhabittracker.data.sessionKind
+import dev.eduarddragu.anotherhabittracker.domain.Anchor
 import dev.eduarddragu.anotherhabittracker.domain.Books
 import dev.eduarddragu.anotherhabittracker.domain.Certs
 import dev.eduarddragu.anotherhabittracker.domain.Chores
 import dev.eduarddragu.anotherhabittracker.domain.EntryType
+import dev.eduarddragu.anotherhabittracker.domain.Journal
 import dev.eduarddragu.anotherhabittracker.domain.LogRecord
 import dev.eduarddragu.anotherhabittracker.domain.PickKind
 import dev.eduarddragu.anotherhabittracker.domain.Practices
@@ -20,10 +23,12 @@ import dev.eduarddragu.anotherhabittracker.domain.RecapHabit
 import dev.eduarddragu.anotherhabittracker.domain.ReminderMessages
 import dev.eduarddragu.anotherhabittracker.domain.ReminderPlan
 import dev.eduarddragu.anotherhabittracker.domain.ReminderText
+import dev.eduarddragu.anotherhabittracker.domain.SessionKind
 import dev.eduarddragu.anotherhabittracker.domain.SessionPhase
 import dev.eduarddragu.anotherhabittracker.domain.SessionTimer
 import dev.eduarddragu.anotherhabittracker.domain.Tone
 import dev.eduarddragu.anotherhabittracker.domain.WeeklyRecap
+import dev.eduarddragu.anotherhabittracker.domain.parseReminderTimes
 import dev.eduarddragu.anotherhabittracker.widget.HabitWidgets
 import java.time.Instant
 import java.time.LocalDate
@@ -53,13 +58,13 @@ private fun BroadcastReceiver.runAsync(context: Context, block: suspend (HabitAp
 /** What a reminder of [habit] says today at [slot]; the settings' preview shows the same text. */
 fun reminderText(habit: Habit, status: HabitStatus, tone: Tone, slot: Int): ReminderText {
   // Study reminders talk about today's topic and open with its first guiding question; meditation
-  // ones open with today's practice and its first step; reading ones talk about the book on the go;
-  // chores ones ask about a different check each time.
+  // ones open with today's practice and its first step, then ask the journaling question; reading ones
+  // talk about the book on the go; chores ones ask about a different check each time.
   val topic = status.pick?.topic
   val minutes = SessionTimer.defaultMinutes(habit.kind, habit.sessionMinutes)
   val book = status.books?.let { Books.day(it, status.today, status.doneToday, minutes, status.summary.daysOff) }
-  val practice = if (topic == null && Practices.appliesTo(habit.name, habit.linkedPackage)) Practices.forDay(status.today) else null
-  val chores = if (Chores.appliesTo(habit.kind, habit.name, habit.icon)) Chores.reminderLine(status.today, slot) else null
+  val practice = if (habit.sessionKind == SessionKind.MEDITATION) Practices.forDay(status.today) else null
+  val chores = if (habit.sessionKind == SessionKind.CHORES) Chores.reminderLine(status.today, slot) else null
   return ReminderMessages.text(
     subject = topic?.title ?: practice?.title?.takeIf { tone == Tone.OPENING } ?: habit.name,
     kind = habit.kind,
@@ -68,10 +73,13 @@ fun reminderText(habit: Habit, status: HabitStatus, tone: Tone, slot: Int): Remi
     day = status.today,
     slot = slot,
     openingBody = topic?.hints?.firstOrNull() ?: practice?.steps?.firstOrNull() ?: book?.line ?: chores,
+    // The question on paper once, then the usual lines: the same text twice doesn't push.
     // From exam day on, the nudges ask how it went instead of pushing more study.
-    nudgeBody = chores ?: book?.line ?: Certs.countdown(habit.examDate, status.today).takeIf { status.pick?.kind == PickKind.CERT && Certs.examReached(habit.examDate, status.today) },
+    nudgeBody = chores ?: book?.line ?: Journal.promptFor(habit.name, status.today).takeIf { slot == 1 } ?: Certs.countdown(habit.examDate, status.today).takeIf { status.pick?.kind == PickKind.CERT && Certs.examReached(habit.examDate, status.today) },
     slipped = status.summary.slipped,
     minutes = minutes,
+    anchor = habit.anchor?.takeIf { Anchor.fits(habit.reminderTimesOn(status.today).firstOrNull(), parseReminderTimes(habit.reminderTimes).firstOrNull()) },
+    session = habit.sessionKind,
   )
 }
 
@@ -205,7 +213,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
           val logged =
             if (yesterday || status.summary.dayOpen) {
               val last = status.recent.firstOrNull { it.type == EntryType.SESSION }?.minutes
-              val minutes = SessionTimer.doneMinutes(last, status.habit.kind, status.habit.sessionMinutes)
+              // "Just 2 min" on the last call says its own minutes.
+              val minutes = intent.getIntExtra(EXTRA_MINUTES, 0).takeIf { it > 0 } ?: SessionTimer.doneMinutes(last, status.habit.kind, status.habit.sessionMinutes)
               val book = status.books?.current
               app.repository.logSessionIfMissing(Entry(habitId = habitId, day = if (yesterday) status.today.minusDays(1) else status.today, minutes = minutes, track = book?.title, module = book?.author))
             } else null
@@ -248,6 +257,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
     const val EXTRA_HABIT_ID = "habit_id"
     const val EXTRA_ENTRY_ID = "entry_id"
     const val EXTRA_DAY = "day"
+    const val EXTRA_MINUTES = "minutes"
   }
 }
 
@@ -268,14 +278,19 @@ class RecapReceiver : BroadcastReceiver() {
 
 /** Monday morning: the week that ended yesterday. */
 private suspend fun postRecap(app: HabitApp) {
-  val statuses = app.repository.statuses()
+  // A paused habit is out of the week, and doesn't hold back the others' recap.
+  val statuses = app.repository.statuses().filter { it.habit.pausedOn == null }
   val lastDay = app.repository.today().minusDays(1)
   val daysOff = app.repository.daysOff()
   if (statuses.isEmpty() || WeeklyRecap.skip(statuses.any { it.summary.pausedToday }, daysOff, lastDay)) return
   val habits =
     statuses.map { status ->
-      RecapHabit(status.habit.name, status.habit.kind, status.recent.map { LogRecord(it.day, it.type, it.score, it.minutes, it.topicId) }, status.streak, status.since)
+      // A week cut by a fresh start (or a pause) counts from there, sessions and missed days alike.
+      val counted = status.recent.filter { entry -> status.habit.freshStart?.let { entry.day.isBefore(it) } != true }
+      RecapHabit(status.habit.name, status.habit.kind, counted.map { LogRecord(it.day, it.type, it.score, it.minutes, it.topicId) }, status.streak, status.since)
     }
   val curriculum = app.repository.curriculum
-  Notifications.showRecap(app, WeeklyRecap.build(habits, lastDay, daysOff) { curriculum.topicById[it]?.title })
+  val recap = WeeklyRecap.build(habits, lastDay, daysOff) { curriculum.topicById[it]?.title }
+  // Nothing of that week counts (all of it before a fresh start): no verdict on it.
+  if (recap.body.isNotEmpty()) Notifications.showRecap(app, recap)
 }

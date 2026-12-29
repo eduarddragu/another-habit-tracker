@@ -53,6 +53,12 @@ data class BackupHabit(
   /** Added in version 5: the certification studied for, and its exam day (ISO date). */
   val certId: String? = null,
   val examDate: String? = null,
+  /** Added in version 6: the day the streak and the numbers count from (ISO date); null counts everything. */
+  val freshStart: String? = null,
+  /** Added in version 6: what the habit comes after ("lunch"), if anything. */
+  val anchor: String? = null,
+  /** Added in version 6: the day it was paused (ISO date), while it is. */
+  val pausedOn: String? = null,
 )
 
 @Serializable
@@ -82,7 +88,7 @@ object Backups {
    * Bump for every change to the fields, added ones included: an older build must refuse a newer file
    * rather than drop what it doesn't know. Older files are brought up to date in [decode].
    */
-  const val VERSION = 5
+  const val VERSION = 6
 
   /** The name of the nightly file. */
   const val NIGHTLY_NAME = "$FORMAT.json"
@@ -131,6 +137,8 @@ object Backups {
     check(file.habits.all { it.sessionMinutes == null || it.sessionMinutes in 1..MAX_MINUTES }) { "A habit in this file has a session length outside a day." }
     check(file.habits.all { habit -> habit.examDate == null || runCatching { LocalDate.parse(habit.examDate) }.isSuccess }) { "A habit in this file has an unreadable exam date." }
     fun inRange(day: LocalDate, latest: LocalDate = today.plusDays(1)) = !day.isBefore(EARLIEST_DAY) && !day.isAfter(latest)
+    check(file.habits.all { habit -> habit.freshStart == null || runCatching { inRange(LocalDate.parse(habit.freshStart)) }.getOrDefault(false) }) { "A habit in this file has an unreadable fresh start." }
+    check(file.habits.all { habit -> habit.pausedOn == null || runCatching { inRange(LocalDate.parse(habit.pausedOn)) }.getOrDefault(false) }) { "A habit in this file has an unreadable pause." }
     // Time off can be planned up to a year ahead, and splitting a period around a new one can move
     // a start into the future too; a second year leaves room for a phone whose clock was behind.
     val latestTimeOff = today.plusYears(2)
