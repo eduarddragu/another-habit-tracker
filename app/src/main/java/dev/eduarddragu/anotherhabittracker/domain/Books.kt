@@ -18,8 +18,11 @@ data class BookRead(
   val finished: LocalDate? = null,
 )
 
-/** A reading habit's books: the one on the go (if any) and the read list, newest first. */
-data class Shelf(val current: BookRead?, val finished: List<BookRead>)
+/**
+ * A reading habit's books: the one on the go (if any) and the read list, newest first. [restart]: the
+ * habit's fresh start (also the end of a pause), so the days before it aren't held against the book.
+ */
+data class Shelf(val current: BookRead?, val finished: List<BookRead>, val restart: LocalDate? = null)
 
 /** Which situation the reading card speaks to today. */
 enum class BookSituation {
@@ -48,9 +51,11 @@ data class BookDay(val situation: BookSituation, val title: String?, val author:
  * (a re-read). Titles match ignoring case and extra spaces, and show as they were last written.
  */
 object Books {
-  /** A simple habit with the bookmark icon, or "read" in its name. Study keeps its own course or book field. */
+  private val READ = Regex("\\bread(ing)?\\b", RegexOption.IGNORE_CASE)
+
+  /** A simple habit with the bookmark icon, or the word "read" or "reading" in its name ("Get ready for bed" is neither). Study keeps its own course or book field. */
   fun appliesTo(kind: HabitKind, name: String, icon: String?): Boolean =
-    kind == HabitKind.SIMPLE && (icon == HabitIcon.BOOKMARK.name || name.contains("read", ignoreCase = true))
+    kind == HabitKind.SIMPLE && (icon == HabitIcon.BOOKMARK.name || READ.containsMatchIn(name))
 
   /** How two titles are told apart: case and extra spaces don't make another book. */
   fun key(title: String): String = title.trim().replace(Regex("\\s+"), " ").lowercase()
@@ -115,7 +120,7 @@ object Books {
       lastFinished != null && (current == null || current.lastRead!!.isBefore(lastFinished.finished)) -> BookSituation.JUST_FINISHED
       current == null -> if (doneToday) BookSituation.READ_TODAY_UNNAMED else BookSituation.NO_BOOK
       doneToday || current.lastRead == today -> BookSituation.READ_TODAY
-      daysOff.any { it.isAfter(current.lastRead) && !it.isAfter(today) } -> BookSituation.RESTING
+      (daysOff + setOfNotNull(shelf.restart)).any { it.isAfter(current.lastRead) && !it.isAfter(today) } -> BookSituation.RESTING
       current.lastRead == today.minusDays(1) -> BookSituation.READ_YESTERDAY
       else -> BookSituation.AWAY
     }

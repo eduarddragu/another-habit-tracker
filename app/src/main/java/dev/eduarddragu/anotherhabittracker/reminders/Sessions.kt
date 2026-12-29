@@ -1,5 +1,6 @@
 package dev.eduarddragu.anotherhabittracker.reminders
 
+import dev.eduarddragu.anotherhabittracker.data.sessionKind
 import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -38,7 +39,7 @@ object Sessions {
    * cached, and a session with a topic is study either way.
    */
   fun start(app: HabitApp, habitId: Long, habitName: String, topicId: String?, day: LocalDate, minutes: Int, kind: SessionKind? = null) {
-    val resolved = kind ?: app.repository.cachedStatus(habitId)?.habit?.let { SessionKind.of(it.kind, it.name, it.icon, it.linkedPackage) } ?: SessionKind.guess(topicId)
+    val resolved = kind ?: app.repository.cachedStatus(habitId)?.habit?.sessionKind ?: SessionKind.guess(topicId)
     apply(app) { _ -> SessionTimer.start(habitId, habitName, topicId, day, minutes, app.sessions.now(), resolved) }
   }
 

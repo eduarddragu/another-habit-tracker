@@ -1,5 +1,6 @@
 package dev.eduarddragu.anotherhabittracker.ui.settings
 
+import dev.eduarddragu.anotherhabittracker.ui.components.PausedRow
 import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
@@ -80,6 +81,7 @@ import dev.eduarddragu.anotherhabittracker.HabitApp
 import dev.eduarddragu.anotherhabittracker.R
 import dev.eduarddragu.anotherhabittracker.data.Habit
 import dev.eduarddragu.anotherhabittracker.data.resolvedIcon
+import dev.eduarddragu.anotherhabittracker.domain.Anchor
 import dev.eduarddragu.anotherhabittracker.domain.HabitIcon
 import dev.eduarddragu.anotherhabittracker.domain.HabitKind
 import dev.eduarddragu.anotherhabittracker.domain.SessionTimer
@@ -166,6 +168,7 @@ fun HabitSettingsScreen(
   var linkedPackage by rememberSaveable(habit.id) { mutableStateOf(habit.linkedPackage) }
   var icon by rememberSaveable(habit.id) { mutableStateOf(habit.resolvedIcon) }
   var sessionMinutes by rememberSaveable(habit.id) { mutableIntStateOf(SessionTimer.defaultMinutes(habit.kind, habit.sessionMinutes)) }
+  var anchor by rememberSaveable(habit.id) { mutableStateOf(habit.anchor.orEmpty()) }
   var certId by rememberSaveable(habit.id) { mutableStateOf(habit.certId) }
   var examDay by rememberSaveable(habit.id) { mutableStateOf(habit.examDate?.toEpochDay()) }
   // The cert whose exam date is being picked: a cert is only set together with its date.
@@ -178,7 +181,7 @@ fun HabitSettingsScreen(
   var confirmingBack by rememberSaveable { mutableStateOf(false) }
 
   // Back with something changed and not saved asks first: a reminder list takes a while to set up.
-  val changed = name.trim() != habit.name || times != habit.reminderTimes || weekendTimes != habit.weekendReminderTimes || linkedPackage != habit.linkedPackage || icon != habit.resolvedIcon || sessionMinutes != SessionTimer.defaultMinutes(habit.kind, habit.sessionMinutes) || certId != habit.certId || examDay != habit.examDate?.toEpochDay()
+  val changed = name.trim() != habit.name || times != habit.reminderTimes || weekendTimes != habit.weekendReminderTimes || linkedPackage != habit.linkedPackage || icon != habit.resolvedIcon || sessionMinutes != SessionTimer.defaultMinutes(habit.kind, habit.sessionMinutes) || Anchor.clean(anchor) != habit.anchor || certId != habit.certId || examDay != habit.examDate?.toEpochDay()
   BackHandler(enabled = changed && !busy) { confirmingBack = true }
 
   val linkedLabel = linkedPackage?.let { pkg -> apps.firstOrNull { it.packageName == pkg }?.label ?: "$pkg (not installed)" } ?: "None"
@@ -228,6 +231,19 @@ fun HabitSettingsScreen(
             )
           }
         }
+      }
+
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel("Comes after")
+        Field(
+          anchor,
+          // Counted without a typed "after": cutting the raw text would end "after brushing my teeth" mid-word.
+          { if (Anchor.clean(it).orEmpty().length <= Anchor.MAX_LENGTH || it.length < anchor.length) anchor = it },
+          label = "After",
+          singleLine = true,
+          supportingText = { Text("Something you already do every day, like lunch. Set the first reminder for around then.") },
+          modifier = Modifier.fillMaxWidth(),
+        )
       }
 
       // One tap on the planet or the card starts a session this long; the log form's presets follow it.
@@ -293,8 +309,21 @@ fun HabitSettingsScreen(
             if (weekend == null) TextAction("Set different times", onClick = { weekendTimes = times })
             else TextAction("Same as weekdays", onClick = { weekendTimes = null })
           }
-          TextAction("Preview a reminder", onClick = { viewModel.preview(habit) })
+          TextAction("Preview a reminder", onClick = { viewModel.preview(habit.copy(name = name.trim(), anchor = Anchor.clean(anchor))) })
         }
+      }
+
+      // Takes effect at once, unlike the rest of the page: it's an action, not a setting to save.
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel("Pause")
+        val since = habit.pausedOn
+        if (since != null) PausedRow(since, onResume = { viewModel.setPaused(false) { undo -> onUndoable("${habit.name} is back.", undo) } })
+        Text(
+          "No reminders, guard or recap for it while it's paused. Its history stays, and its streak starts again from zero when you resume.",
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (since == null) TextAction("Pause this habit", onClick = { viewModel.setPaused(true) { undo -> onUndoable("${habit.name} is paused.", undo) } }, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
   }
@@ -313,7 +342,7 @@ fun HabitSettingsScreen(
           shape = MaterialTheme.shapes.medium,
           enabled = name.isNotBlank() && !busy,
           modifier = Modifier.fillMaxWidth().height(48.dp),
-          onClick = { viewModel.save(habit.copy(name = name.trim(), reminderTimes = times, weekendReminderTimes = weekendTimes, linkedPackage = linkedPackage, icon = icon.name, sessionMinutes = sessionMinutes.takeIf { it != SessionTimer.defaultMinutes(habit.kind) }, certId = certId, examDate = examDay?.let(LocalDate::ofEpochDay))) { onDone("Saved.") } },
+          onClick = { viewModel.save(habit.copy(name = name.trim(), reminderTimes = times, weekendReminderTimes = weekendTimes, linkedPackage = linkedPackage, icon = icon.name, sessionMinutes = sessionMinutes.takeIf { it != SessionTimer.defaultMinutes(habit.kind) }, certId = certId, examDate = examDay?.let(LocalDate::ofEpochDay), anchor = Anchor.clean(anchor))) { onDone("Saved.") } },
         ) {
           Text("Save")
         }

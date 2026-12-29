@@ -24,7 +24,7 @@ data class HabitSummary(
   val today: LocalDate,
   val doneToday: Boolean,
   val frozenToday: Boolean,
-  /** Today is a day off (see TimeOff): nothing nags. */
+  /** Today is a day off (see TimeOff), or the habit is paused ([onPause]): nothing nags. */
   val pausedToday: Boolean = false,
   /** Today can take the week's freeze: nothing logged, not a day off, and the freeze is free. */
   val canFreezeToday: Boolean,
@@ -53,20 +53,38 @@ data class HabitSummary(
   /** A reminder is only worth sending while the day is still open. */
   val dayOpen: Boolean
     get() = !doneToday && !frozenToday && !pausedToday
+
+  /** The same day for a habit paused [since] a day: nothing open, nothing missed (its days are days off), nothing to save. */
+  fun onPause(since: LocalDate): HabitSummary {
+    val off = generateSequence(since) { it.plusDays(1) }.takeWhile { !it.isAfter(today) }.filter { it !in cells }.toSet()
+    return copy(pausedToday = true, canFreezeToday = false, canFreezeYesterday = false, yesterdayEmpty = false, slipped = false, lost = 0, cells = cells + off.associateWith { Cell.Frozen }, daysOff = daysOff + off)
+  }
 }
 
 object HabitSummaries {
-  /** [curriculum] is only read for study habits. */
-  fun build(kind: HabitKind, records: List<LogRecord>, today: LocalDate, paused: Set<LocalDate> = emptySet(), curriculum: () -> Curriculum): HabitSummary {
-    val sessions = records.filter { it.type == EntryType.SESSION }
+  /**
+   * [curriculum] is only read for study habits. [freshStart]: sessions and freezes before it count for
+   * nothing here (streak, freezes, numbers); what was studied, the days off and what was done on a day
+   * ([HabitSummary.cells]: a day done this week was not missed) still do.
+   */
+  fun build(kind: HabitKind, records: List<LogRecord>, today: LocalDate, paused: Set<LocalDate> = emptySet(), freshStart: LocalDate? = null, curriculum: () -> Curriculum): HabitSummary {
+    // Never after today: a start set in a timezone ahead must not make today's session count for nothing.
+    val from = freshStart?.let { minOf(it, today) }
+    val counted = records.filter { from == null || !it.day.isBefore(from) }
+    val sessions = counted.filter { it.type == EntryType.SESSION }
     val sessionDays = sessions.map { it.day }.toSet()
     // A session and a freeze on the same day (data from before sessions replaced freezes): the
     // session wins, and the freeze counts neither for the streak nor as this week's freeze. A freeze
     // on a day later put inside time off is a day off: it gives the week's freeze back.
-    val freezes = Freezes.counted(records.filter { it.type == EntryType.FREEZE }.map { it.day }.toSet(), sessionDays, paused)
+    val freezes = Freezes.counted(counted.filter { it.type == EntryType.FREEZE }.map { it.day }.toSet(), sessionDays, paused)
     // Days off bridge the streak like freezes, without touching the week's freeze.
     val pausedDays = TimeOff.withoutSessions(paused, records)
     val bridges = freezes + pausedDays
+    // Whether the habit was running before yesterday: what came before a fresh start shows it too, so
+    // its first day can still be logged late. A yesterday from before the start has nothing to make up for.
+    val running = if (from == null || today.minusDays(1).isBefore(from)) counted else records
+    val runningSessions = running.filter { it.type == EntryType.SESSION }.map { it.day }.toSet()
+    val runningFreezes = Freezes.counted(running.filter { it.type == EntryType.FREEZE }.map { it.day }.toSet(), runningSessions, paused)
     val slipped = Freezes.slipped(today, sessionDays, bridges)
     val cells =
       records
@@ -86,7 +104,7 @@ object HabitSummaries {
       canFreezeToday = today !in pausedDays && Freezes.canFreeze(today, sessionDays, freezes),
       canFreezeYesterday = today.minusDays(1) !in pausedDays && Freezes.canSaveYesterday(today, sessionDays, freezes, bridges),
       // A day off counts as empty here: a session done on it and logged past midnight still needs a way in.
-      yesterdayEmpty = Freezes.yesterdayEmpty(today, sessionDays, freezes),
+      yesterdayEmpty = Freezes.yesterdayEmpty(today, runningSessions, runningFreezes),
       yesterdayOff = today.minusDays(1) in pausedDays,
       slipped = slipped,
       lost = if (slipped) Streaks.current(sessionDays, bridges, today.minusDays(2)) else 0,

@@ -44,22 +44,22 @@ Topics I already know can be marked as known, one at a time or a whole area at o
 
 **Keeps a reading list.** Twenty minutes of a paper book a day. Each session is logged with the book I'm on, "Finished it" closes it, and the habit's page keeps the shelf: what I'm reading and everything I've finished.
 
-**Gets pushier.** Each habit has its own reminder times, and each reminder is a bit less polite than the last. The last call puts the streak on the line, with its own sound. Logging the habit makes the rest of the day quiet. Weekdays and weekends can have different times.
+**Gets pushier.** Each habit has its own reminder times, and each reminder is a bit less polite than the last. The last call puts the streak on the line, with its own sound. Logging the habit makes the rest of the day quiet. Weekdays and weekends can have different times. A habit can also hang on something I already do: the first reminder then says "After lunch, 20 minutes with your book."
 
 | Reminder | Sounds like |
 |---|---|
 | First of the day | "Today: …" with the first question and the streak so far |
-| Middle | "Friendly reminder (for now): Meditation." |
-| Later | "The day is getting away. Meditation first." |
-| Last call | "Throwing away 12 days for a night on the couch? Meditation." |
+| Middle | "Before the evening fills up: Backup and restore." |
+| Later | "Haven't seen you study today. Backup and restore, remember?" |
+| Last call | "Throwing away 12 days for a night on the couch? Reading." |
 
-From the notification I can log, open a linked app (a meditation app, say), or say "On it" to silence the reminders for two hours. Not the last call, though.
+From the notification I can log, open a linked app (a meditation app, say), or say "On it" to silence the reminders for two hours. Not the last call, though: that one offers the least that counts instead (a page, two minutes), so a bad day doesn't need a freeze.
 
 **Guards the streak.** The streak is the biggest number on the screen, with this week under it. One freeze a week covers a missed day. A session finished after midnight still lands on the right day. After eight weeks a GitHub-style heatmap shows up, and on Monday morning a short recap closes the week before.
 
 **Opens on a planet.** Home greets me by the time of day ("Still up, Eduard?") with a line for the day, a small planet in the middle and the habit cards below. One tap on the planet starts a session: it turns into a timer, with the topic and its questions still on screen. When time's up it chimes and keeps counting the extra ("+5") until I end it, and the log takes the minutes as they were.
 
-**Takes time off with me.** Days off don't break the streak and nothing nags: no reminders, no guard, no recap. Reviews wait too, instead of piling up for the return.
+**Takes time off with me.** Days off don't break the streak and nothing nags: no reminders, no guard, no recap. Reviews wait too, instead of piling up for the return. Coming back, I can pick up the streaks where they were or start them from zero, without losing a session or a book. A single habit can be paused too, while the others carry on.
 
 **Guards the feed.** An optional scroll guard stops Instagram (or any app I pick) while a habit is still open: what's left, the days at stake, and a button straight to the habit. It's a soft block: "Ten minutes, then I'm out" lets me through, then it asks again, and every five more minutes take longer to unlock (5 seconds, a minute, then three). It's an accessibility service that only learns which app is in front, never what's on screen.
 

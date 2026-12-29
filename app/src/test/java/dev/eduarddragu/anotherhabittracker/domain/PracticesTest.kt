@@ -29,4 +29,13 @@ class PracticesTest {
     assertTrue(Practices.appliesTo("Evening sit", "meditofoundation.medito"))
     assertFalse(Practices.appliesTo("Study", null))
   }
+
+  @Test
+  fun journalingAsksEveryQuestionOnceBeforeAnyRepeats() {
+    val name = "Meditation & Journaling"
+    assertTrue(Practices.appliesTo(name, null))
+    val cycle = (0L until Journal.all.size.toLong()).map { Journal.promptFor(name, day.plusDays(it)) }
+    assertEquals(Journal.all.toSet(), cycle.toSet())
+    assertEquals(null, Journal.promptFor("Meditation", day))
+  }
 }

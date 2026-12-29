@@ -63,6 +63,13 @@ class TimeOffViewModel(private val app: HabitApp) : ViewModel() {
   /** Back today: the last day off was yesterday (a period that started today simply goes away). */
   fun end(period: TimeOffPeriod) = launchSafely { app.repository.endTimeOff(period.id, today().minusDays(1)) }
 
+  /** Back today with every streak from zero; [onDone] gets the undo, which outlives this screen. */
+  fun startFresh(period: TimeOffPeriod, onDone: (undo: () -> Unit) -> Unit) =
+    launchSafely {
+      val before = app.repository.startFresh(period)
+      onDone { app.repository.undoFresh(period, before) }
+    }
+
   /** [onDone] runs once it's gone, for the undo. */
   fun remove(period: TimeOffPeriod, onDone: () -> Unit) =
     launchSafely {
@@ -119,7 +126,15 @@ fun TimeOffScreen(
         val range = if (current.end == null) "Since ${current.start.label()}, until you're back." else "${current.start.label()} to ${current.end.label()}."
         Text(range, style = MaterialTheme.typography.bodyLarge)
         Text("The streak waits. Come back when you can.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-        Button(onClick = { viewModel.end(current) }, shape = MaterialTheme.shapes.medium) { Text("I'm back") }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Button(onClick = { viewModel.end(current) }, shape = MaterialTheme.shapes.medium) { Text("I'm back") }
+          TextAction("Start from zero", onClick = { viewModel.startFresh(current) { undo -> onUndoable("Fresh start. Day one is today.", undo) } }, modifier = Modifier.padding(start = 20.dp))
+        }
+        Text(
+          "From zero, streaks and numbers begin again today. Sessions, books and topics stay.",
+          style = MaterialTheme.typography.bodySmall,
+          color = colors.onSurfaceVariant,
+        )
       } else {
         SectionLabel("Start")
         DateRow("From", LocalDate.ofEpochDay(from).let { if (it == today) "Today" else it.label() }, onChange = { picking = "from" })

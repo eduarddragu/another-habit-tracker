@@ -1,5 +1,6 @@
 package dev.eduarddragu.anotherhabittracker.reminders
 
+import dev.eduarddragu.anotherhabittracker.data.sessionKind
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -154,7 +155,7 @@ object Notifications {
         .setCategory(NotificationCompat.CATEGORY_REMINDER)
         .setPriority(if (tone == Tone.LAST_CALL) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
     // At most three buttons show. Study: Log and On it. A habit without a score (meditation): Done,
-    // its app and On it; tapping the notification itself opens the log form.
+    // its app and On it (on the last call, the least that counts instead); tapping the notification itself opens the log form.
     if (!preview) {
       if (habit.kind == HabitKind.STUDY) builder.addAction(0, "Log", logIntent)
       // A habit without a score (meditation) can be marked done right here, without opening the app.
@@ -162,12 +163,12 @@ object Notifications {
       openAppIntent(context, habit)?.let { (label, intent) -> builder.addAction(0, "Open $label", intent) }
       // Already on it: the reminders in between keep quiet for a while. Never offered on the last call.
       if (tone != Tone.LAST_CALL) builder.addAction(0, "On it", actionIntent(context, habit.id, NotificationActionReceiver.ACTION_ON_IT, requestOffset = 400_000))
+      else if (habit.kind == HabitKind.SIMPLE) {
+        val least = habit.sessionKind.leastMinutes
+        builder.addAction(0, "Just $least min", actionIntent(context, habit.id, NotificationActionReceiver.ACTION_DONE, requestOffset = 500_000, day = day, minutes = least))
+      }
     }
-    try {
-      manager.notify(if (preview) PREVIEW_ID_BASE + notificationId(habit.id) else notificationId(habit.id), builder.build())
-    } catch (_: SecurityException) {
-      // Notification permission revoked between the check and the post.
-    }
+    post(manager, if (preview) PREVIEW_ID_BASE + notificationId(habit.id) else notificationId(habit.id), builder)
   }
 
   /**
@@ -223,7 +224,7 @@ object Notifications {
     // The chip shows short critical text over the chronometer, and text set here is never updated:
     // while running the chip is left to the countdown, which the system keeps by itself.
     if (paused) builder.setShortCriticalText("Paused")
-    post(manager, builder)
+    post(manager, SESSION_ID, builder)
   }
 
   /**
@@ -256,14 +257,14 @@ object Notifications {
         .setSilent(silent)
     if (minutes != null) builder.addAction(0, "Log", PendingIntent.getActivity(context, 910_005, log, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
     builder.addAction(0, "+5 min", Sessions.action(context, SessionReceiver.ACTION_EXTEND, 910_006))
-    post(manager, builder)
+    post(manager, SESSION_ID, builder)
   }
 
   fun dismissSession(context: Context) = NotificationManagerCompat.from(context).cancel(SESSION_ID)
 
-  private fun post(manager: NotificationManagerCompat, builder: NotificationCompat.Builder) {
+  private fun post(manager: NotificationManagerCompat, id: Int, builder: NotificationCompat.Builder) {
     try {
-      manager.notify(SESSION_ID, builder.build())
+      manager.notify(id, builder.build())
     } catch (_: SecurityException) {
       // Notification permission revoked between the check and the post.
     }
@@ -282,11 +283,7 @@ object Notifications {
         .setStyle(NotificationCompat.BigTextStyle().bigText(recap.body))
         .setContentIntent(PendingIntent.getActivity(context, RECAP_ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
         .setAutoCancel(true)
-    try {
-      manager.notify(RECAP_ID, builder.build())
-    } catch (_: SecurityException) {
-      // Notification permission revoked between the check and the post.
-    }
+    post(manager, RECAP_ID, builder)
   }
 
   fun dismiss(context: Context, habitId: Long) = NotificationManagerCompat.from(context).cancel(notificationId(habitId))
@@ -321,11 +318,7 @@ object Notifications {
         .setSilent(true)
         .setTimeoutAfter(CONFIRM_MILLIS)
         .addAction(0, "Undo", undo)
-    try {
-      manager.notify(notificationId(habit.id), builder.build())
-    } catch (_: SecurityException) {
-      // Notification permission revoked between the check and the post.
-    }
+    post(manager, notificationId(habit.id), builder)
   }
 
   /**
@@ -365,14 +358,15 @@ object Notifications {
 
   private fun notificationId(habitId: Long) = habitId.toInt()
 
-  private fun actionIntent(context: Context, habitId: Long, action: String, requestOffset: Int, day: LocalDate? = null): PendingIntent =
+  private fun actionIntent(context: Context, habitId: Long, action: String, requestOffset: Int, day: LocalDate? = null, minutes: Int? = null): PendingIntent =
     PendingIntent.getBroadcast(
       context,
       requestOffset + habitId.toInt(),
       Intent(context, NotificationActionReceiver::class.java)
         .setAction(action)
         .putExtra(NotificationActionReceiver.EXTRA_HABIT_ID, habitId)
-        .apply { day?.let { putExtra(NotificationActionReceiver.EXTRA_DAY, it.toEpochDay()) } },
+        .apply { day?.let { putExtra(NotificationActionReceiver.EXTRA_DAY, it.toEpochDay()) } }
+        .apply { minutes?.let { putExtra(NotificationActionReceiver.EXTRA_MINUTES, it) } },
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 

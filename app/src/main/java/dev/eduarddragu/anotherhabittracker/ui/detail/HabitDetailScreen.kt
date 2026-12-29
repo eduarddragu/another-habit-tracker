@@ -1,6 +1,11 @@
 package dev.eduarddragu.anotherhabittracker.ui.detail
 
+import dev.eduarddragu.anotherhabittracker.domain.SessionKind
+import dev.eduarddragu.anotherhabittracker.data.sessionKind
+import dev.eduarddragu.anotherhabittracker.ui.components.PausedRow
 import dev.eduarddragu.anotherhabittracker.data.reminderTimesOn
+import dev.eduarddragu.anotherhabittracker.domain.Journal
+import dev.eduarddragu.anotherhabittracker.ui.components.JournalPrompt
 import java.time.LocalTime
 import dev.eduarddragu.anotherhabittracker.domain.Motivation
 import dev.eduarddragu.anotherhabittracker.domain.formatDuration
@@ -238,6 +243,9 @@ fun HabitDetailScreen(
         IconButton(onClick = onSettings, modifier = Modifier.offset(x = 12.dp)) { Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
       }
     }
+    status.habit.pausedOn?.let { since ->
+      item(key = "paused") { PausedRow(since, onResume = { viewModel.setPaused(false) { undo -> onUndoable("${status.habit.name} is back.", undo) } }, modifier = Modifier.gutter().rise(arrival[1], 16.dp)) }
+    }
     item(key = "streak") {
       StreakBlock(
         status,
@@ -268,7 +276,7 @@ fun HabitDetailScreen(
       }
     }
     // Meditation gets today's practice, with its actions inside the card like the study topic.
-    val practice = if (!study && Practices.appliesTo(status.habit.name, status.habit.linkedPackage)) Practices.forDay(status.today) else null
+    val practice = if (status.habit.sessionKind == SessionKind.MEDITATION) Practices.forDay(status.today) else null
     // Reading gets the book on the go, and a line about where it stands.
     val shelf = status.books
     if (practice != null) {
@@ -278,7 +286,7 @@ fun HabitDetailScreen(
         val book = remember(shelf, status.today, status.doneToday, status.summary.daysOff) { Books.day(shelf, status.today, status.doneToday, suggestedMinutes(status), status.summary.daysOff) }
         TodaysBook(status, book, onLog = onLog, onStart = onStart, modifier = Modifier.gutter().rise(arrival[2], 32.dp))
       }
-    } else if (!study && Chores.appliesTo(status.habit.kind, status.habit.name, status.habit.icon)) {
+    } else if (status.habit.sessionKind == SessionKind.CHORES) {
       item(key = "chores") { TodaysChores(status, Chores.day(status.today), onLog = onLog, onStart = onStart, modifier = Modifier.gutter().rise(arrival[2], 32.dp)) }
     } else if (!study) {
       item(key = "today") { TodaysHabit(status, onLog = onLog, onStart = onStart, modifier = Modifier.gutter().rise(arrival[2], 32.dp)) }
@@ -459,6 +467,7 @@ private fun TodaysPractice(status: HabitStatus, practice: Practice, onLog: () ->
     CardLabel(lead = listOf("PRACTICE"), state = if (status.doneToday) "DONE" else "TODAY")
     Text(practice.title, style = MaterialTheme.typography.headlineSmall)
     NumberedSteps(practice.steps, startDelay = 560L)
+    Journal.promptFor(status.habit.name, status.today)?.let { JournalPrompt(it) }
     DayActions(status, onLog, onStart)
   }
 }
@@ -491,6 +500,7 @@ private fun TodaysHabit(status: HabitStatus, onLog: () -> Unit, onStart: ((Int) 
       when {
         status.doneToday -> "Done for today."
         status.frozenToday -> "Frozen today. The streak is safe."
+        status.habit.pausedOn != null -> "Paused. You can still log a session."
         status.summary.pausedToday -> Motivation.timeOffLine(status.today, salt = status.habit.id.toInt())
         else -> status.habit.reminderTimesOn(status.today).firstOrNull { it.isAfter(now) }?.let { "Next reminder at ${formatTime(it)}." } ?: "No more reminders today."
       }

@@ -1,5 +1,7 @@
 package dev.eduarddragu.anotherhabittracker.ui.components
 
+import java.util.Locale
+import java.time.format.DateTimeFormatter
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -275,6 +277,26 @@ fun CardLabel(modifier: Modifier = Modifier, lead: List<String> = emptyList(), s
     overflow = TextOverflow.Ellipsis,
     modifier = modifier,
   )
+}
+
+/** Where a paused habit stands, and the way back: on its page and in its settings. */
+@Composable
+fun PausedRow(since: LocalDate, onResume: () -> Unit, modifier: Modifier = Modifier) {
+  Row(modifier.fillMaxWidth()) {
+    Text("Paused since ${since.format(PAUSED_FORMAT)}.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).alignByBaseline())
+    TextAction("Resume", onClick = onResume, modifier = Modifier.alignByBaseline())
+  }
+}
+
+private val PAUSED_FORMAT = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+
+/** Journaling's question of the day, under the practice's steps: answered on paper, so nothing to fill in. */
+@Composable
+fun JournalPrompt(prompt: String) {
+  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    CardLabel(lead = listOf("THEN, ON PAPER"))
+    Text(prompt, style = MaterialTheme.typography.bodyLarge)
+  }
 }
 
 /**

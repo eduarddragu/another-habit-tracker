@@ -29,6 +29,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+private const val BEFORE_IMPORT_PREFIX = "before-import-"
+
+/** Renames the local copy in [dir] to a before-import one; false when there is none. */
+internal fun setAside(dir: File, now: Long): Boolean = File(dir, Backups.NIGHTLY_NAME).renameTo(File(dir, "$BEFORE_IMPORT_PREFIX$now.json"))
+
 /** Where the nightly copy goes and how the last one went. */
 data class NightlyState(val uri: Uri?, val fileName: String?, val lastSaved: Instant?, val lastError: String?)
 
@@ -151,7 +156,7 @@ class BackupStore(private val app: HabitApp) {
               KEY_ERROR,
               when (error) {
                 is SecurityException -> "The app lost access to the backup file. Choose it again."
-                is java.io.FileNotFoundException -> "The backup file is gone. Choose a new one."
+                is java.io.FileNotFoundException -> "Couldn't open the backup file. It may be offline, or gone: then choose a new one."
                 else -> "Couldn't write the backup file (${error.javaClass.simpleName})."
               },
             )
@@ -159,9 +164,17 @@ class BackupStore(private val app: HabitApp) {
       }
     }
     _nightly.value = readState()
-    // A lost grant or a deleted file won't come back by waiting: those need the file chosen again.
-    val error = nightlyError
-    return error == null || error is SecurityException || error is java.io.FileNotFoundException
+    // A lost grant won't come back by waiting: the file has to be chosen again. A file not found may:
+    // a provider that is offline or restarting says the same as one whose file is gone.
+    return nightlyError == null || nightlyError is SecurityException
+  }
+
+  /**
+   * The database is brand new: a local copy already here is all that's left of the old one (Android
+   * deletes a damaged database), so it moves out of the way before the next save replaces it.
+   */
+  fun keepLastCopy() {
+    folder?.let { setAside(it, System.currentTimeMillis()) }
   }
 
   /** Keeps the newest few copies taken before an import; they'd otherwise pile up with every restore. */
@@ -241,7 +254,6 @@ class BackupStore(private val app: HabitApp) {
     const val NOW_WORK_NAME = "backup_now"
     const val SAVE_DELAY_MINUTES = 2L
     const val GRANT = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-    const val BEFORE_IMPORT_PREFIX = "before-import-"
     const val BEFORE_IMPORT_KEEP = 5
 
     /** Years of history are well under a megabyte; anything near this was picked by mistake. */
@@ -254,7 +266,12 @@ class BackupStore(private val app: HabitApp) {
 
 /** Runs [BackupStore.save] outside any receiver's time limit; WorkManager also survives the process dying. */
 class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+  private companion object {
+    /** Hours, with the waits doubling: past that the file is likely gone, and the next change tries again anyway. */
+    const val MAX_RETRIES = 10
+  }
+
   override suspend fun doWork(): Result {
-    return if ((applicationContext as HabitApp).backups.save()) Result.success() else Result.retry()
+    return if ((applicationContext as HabitApp).backups.save() || runAttemptCount >= MAX_RETRIES) Result.success() else Result.retry()
   }
 }

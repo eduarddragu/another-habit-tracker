@@ -1,5 +1,6 @@
 package dev.eduarddragu.anotherhabittracker.ui.components
 
+import dev.eduarddragu.anotherhabittracker.reminders.Notifications
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -45,6 +46,13 @@ abstract class HabitViewModel(protected val app: HabitApp, protected val habitId
 
   /** True while an action started with [once] is running; buttons disable themselves meanwhile. */
   val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+  /** Pauses the habit, or brings it back; [onDone] gets the undo, which outlives this screen. */
+  fun setPaused(paused: Boolean, onDone: (undo: () -> Unit) -> Unit) = once {
+    val before = app.repository.setPaused(habitId, paused) ?: return@once
+    if (paused) Notifications.dismiss(app, habitId)
+    onDone { app.repository.undoPause(before) }
+  }
 
   /** Runs [block] unless another action is still running, so a double tap can't log or save twice. */
   protected fun once(block: suspend () -> Unit) {
