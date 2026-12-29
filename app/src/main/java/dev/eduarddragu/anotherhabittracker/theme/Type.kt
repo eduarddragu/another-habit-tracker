@@ -23,6 +23,7 @@ private val Cormorant =
     variable(R.font.cormorant_garamond, FontWeight.Normal),
     variable(R.font.cormorant_garamond, FontWeight.Medium),
     variable(R.font.cormorant_garamond, FontWeight.SemiBold),
+    variable(R.font.cormorant_garamond, FontWeight.Bold),
     variable(R.font.cormorant_garamond_italic, FontWeight.Medium, FontStyle.Italic),
     variable(R.font.cormorant_garamond_italic, FontWeight.SemiBold, FontStyle.Italic),
   )

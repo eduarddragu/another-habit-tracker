@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import dev.eduarddragu.anotherhabittracker.HabitApp
@@ -194,10 +195,10 @@ private fun GuardScreen(content: GuardContent, onDoIt: () -> Unit, onGrant: () -
   Column(Modifier.fillMaxSize().background(colors.background).padding(screenPadding(top = 48.dp, bottom = 24.dp))) {
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(24.dp)) {
       Column(Modifier.rise(arrival[0], 16.dp)) {
-        // Muted, so the streak is the one warm thing above the button.
-        Text(content.appName.uppercase(), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+        // Who was caught, and the catch, in the accent: the first thing read.
+        Text(content.appName.uppercase(), style = MaterialTheme.typography.labelMedium, color = colors.primary)
         Spacer(Modifier.height(8.dp))
-        Text(content.text.title, style = MaterialTheme.typography.displaySmall)
+        Text(content.text.title, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = colors.primary)
         Spacer(Modifier.height(12.dp))
         Text(content.text.body, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
       }
@@ -215,8 +216,11 @@ private fun GuardScreen(content: GuardContent, onDoIt: () -> Unit, onGrant: () -
       }
       if (topic != null) {
         DayCard(done = false, modifier = Modifier.rise(arrival[2], 16.dp)) {
-          CardLabel(lead = listOf(if (pick?.kind == PickKind.CERT) "EXAM" else "TOPIC"), state = "TODAY")
+          // Never "exam, today": it would read as the exam's date. That is the line under the title.
+          val cert = pick?.kind == PickKind.CERT
+          CardLabel(lead = listOf("TOPIC"), state = if (cert) "EXAM" else "TODAY")
           Text(topic.title, style = MaterialTheme.typography.headlineSmall)
+          if (cert) CardLabel(state = topic.hints.first().trimEnd('.').uppercase())
         }
       }
     }
