@@ -5,6 +5,7 @@ import android.util.Log
 import dev.eduarddragu.anotherhabittracker.backup.BackupStore
 import dev.eduarddragu.anotherhabittracker.data.AppDatabase
 import dev.eduarddragu.anotherhabittracker.data.FocusStore
+import dev.eduarddragu.anotherhabittracker.data.GlanceProvider
 import dev.eduarddragu.anotherhabittracker.data.HabitRepository
 import dev.eduarddragu.anotherhabittracker.data.PickHistory
 import dev.eduarddragu.anotherhabittracker.data.SessionStore
@@ -18,6 +19,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -59,6 +61,8 @@ class HabitApp : Application() {
         runCatching { HabitWidgets.refresh(this@HabitApp) }.onFailure { Log.e(TAG, "Widget refresh failed", it) }
       }
     }
+    // The launcher's home shows the habits and the session: every change, the first one included, or one made by a cold process would be missed.
+    appScope.launch { combine(repository.observeStatuses(), sessions.session) { _, _ -> }.collect { GlanceProvider.changed(this@HabitApp) } }
     // Remember the study topic each day showed, for sessions logged late.
     appScope.launch {
       repository.observeStatuses().collect { statuses ->

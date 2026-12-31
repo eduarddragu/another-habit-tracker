@@ -13,8 +13,8 @@ android {
         applicationId = "dev.eduarddragu.anotherhabittracker"
         minSdk = 34
         targetSdk = 37
-        versionCode = 47
-        versionName = "1.7.0"
+        versionCode = 48
+        versionName = "1.8.0"
     }
 
     // The signing key lives outside the repo (see README). Without it, builds fall

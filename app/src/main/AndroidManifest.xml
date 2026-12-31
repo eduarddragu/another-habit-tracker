@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- What (Another) Launcher shows of today. Signature: only apps signed with the same key get it. -->
+    <permission
+        android:name="dev.eduarddragu.anotherhabittracker.permission.GLANCE"
+        android:protectionLevel="signature" />
+
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Granted at install and not revocable; fine for a sideloaded app with user-facing reminders. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
@@ -71,6 +76,12 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/scroll_guard" />
         </service>
+
+        <provider
+            android:name=".data.GlanceProvider"
+            android:authorities="dev.eduarddragu.anotherhabittracker.glance"
+            android:exported="true"
+            android:permission="dev.eduarddragu.anotherhabittracker.permission.GLANCE" />
 
         <receiver
             android:name=".reminders.ReminderReceiver"
