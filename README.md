@@ -12,7 +12,7 @@
 
 Every habit tracker I tried was happy to count my days, but none told me what to study, and none got annoying enough late at night to make me do it. So I built one that does both. The studying still happens in a paper notebook: the app picks the topic, keeps asking until the session is logged, and keeps the score.
 
-> Built for one Pixel, installed as a sideloaded APK. The code is public, the data is not. Sibling of [(Another) Reminder App](https://github.com/eduarddragu/another-reminder-app) and [(Another) Ledger](https://github.com/eduarddragu/another-ledger), same palette, same type.
+> Built for one Pixel, installed as a sideloaded APK. The code is public, the data is not. Sibling of [(Another) Reminder App](https://github.com/eduarddragu/another-reminder-app), [(Another) Ledger](https://github.com/eduarddragu/another-ledger) and [(Another) Launcher](https://github.com/eduarddragu/another-launcher), same palette.
 
 ## Screens
 
