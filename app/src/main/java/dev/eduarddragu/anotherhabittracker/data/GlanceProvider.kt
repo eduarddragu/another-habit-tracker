@@ -14,7 +14,7 @@ import dev.eduarddragu.anotherhabittracker.ui.home.startSession
 import dev.eduarddragu.anotherhabittracker.ui.home.suggestedMinutes
 import kotlinx.coroutines.runBlocking
 
-/** Today's habits, for (Another) Launcher's home, and starting a session from there. Only apps signed with the same key can ask. */
+/** Today's habits, for a home screen, and starting a session from there. Only apps signed with the same key can ask. */
 class GlanceProvider : ContentProvider() {
   private val app
     get() = context!!.applicationContext as HabitApp

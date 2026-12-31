@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- What (Another) Launcher shows of today. Signature: only apps signed with the same key get it. -->
+    <!-- Today at a glance, for a home screen. Signature: only apps signed with the same key get it. -->
     <permission
         android:name="dev.eduarddragu.anotherhabittracker.permission.GLANCE"
         android:protectionLevel="signature" />
