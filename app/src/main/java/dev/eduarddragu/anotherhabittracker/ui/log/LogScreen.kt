@@ -1,5 +1,9 @@
 package dev.eduarddragu.anotherhabittracker.ui.log
 
+import androidx.annotation.DrawableRes
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import dev.eduarddragu.anotherhabittracker.domain.SessionKind
 import dev.eduarddragu.anotherhabittracker.data.sessionKind
 import androidx.compose.animation.AnimatedContent
@@ -17,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -40,6 +45,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -168,7 +177,7 @@ class LogViewModel(app: HabitApp, habitId: Long) : HabitViewModel(app, habitId) 
 
 private val EDIT_DAY_FORMAT = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun LogScreen(
   app: HabitApp,
@@ -205,8 +214,7 @@ fun LogScreen(
   var score by rememberSaveable { mutableStateOf<Int?>(null) }
   // A new log starts on the habit's usual length, so the common case is one tap on Save.
   var minutes by rememberSaveable { mutableStateOf(prefillMinutes ?: SessionTimer.defaultMinutes(habit.kind, habit.sessionMinutes).takeIf { !editing }) }
-  // The least that counts comes first, so a bad day has a way in that isn't a freeze.
-  val presets = listOf(habit.sessionKind.leastMinutes) + (SessionTimer.presets(habit.kind, habit.sessionMinutes) - habit.sessionKind.leastMinutes)
+  val presets = SessionTimer.presets(habit.kind, habit.sessionMinutes)
   var note by rememberSaveable { mutableStateOf("") }
   // Other curriculum topics touched in the session, as ids joined by commas: a label for reports,
   // never a mark (the review dates follow the session's own topic and score only).
@@ -366,14 +374,58 @@ fun LogScreen(
           // The author follows the title while it's one the shelf filled in: a known book brings its
           // own, another title clears it. One typed by hand stays.
           val shelf = current.books
-          fun authorOf(title: String) = shelf?.let { listOfNotNull(it.current) + it.finished }?.firstOrNull { Books.key(it.title) == Books.key(title) }?.author.orEmpty()
-          Field(
-            track,
-            { title ->
-              if (module == authorOf(track)) module = authorOf(title)
-              track = title
-            },
-            label = "Book", keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words), singleLine = true, modifier = Modifier.fillMaxWidth())
+          fun authorOf(title: String) = shelf?.let { listOfNotNull(it.current) + it.others + it.finished }?.firstOrNull { Books.key(it.title) == Books.key(title) }?.author.orEmpty()
+          fun name(title: String) {
+            if (module == authorOf(track)) module = authorOf(title)
+            track = title
+          }
+          // The books on the go open as a list under the field. The keyboard is only for a new one, or to correct a log.
+          val books = shelf?.let { listOfNotNull(it.current) + it.others }.orEmpty()
+          var typing by rememberSaveable { mutableStateOf(editing) }
+          var picking by remember { mutableStateOf(false) }
+          val listed = books.isNotEmpty() && !typing
+          val title = remember { FocusRequester() }
+          val focus = LocalFocusManager.current
+          val keyboard = LocalSoftwareKeyboardController.current
+          ExposedDropdownMenuBox(picking, { picking = it && listed }) {
+            Field(
+              track,
+              ::name,
+              label = "Book",
+              readOnly = listed,
+              keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+              singleLine = true,
+              trailingIcon =
+                if (listed) ({ Chevron(picking) })
+                else if (books.isNotEmpty()) ({
+                  IconButton({
+                    focus.clearFocus()
+                    typing = false
+                    picking = true
+                  }, Modifier.semantics { contentDescription = "Books on the go" }) { Chevron(false) }
+                })
+                else null,
+              modifier = Modifier.fillMaxWidth().focusRequester(title).menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, listed),
+            )
+            ExposedDropdownMenu(picking, { picking = false }, shape = MaterialTheme.shapes.medium) {
+              books.forEach { book ->
+                BookItem(book.title, R.drawable.ic_check.takeIf { Books.key(book.title) == Books.key(track) }) {
+                  picking = false
+                  name(book.title)
+                }
+              }
+              BookItem("New book", R.drawable.ic_add) {
+                picking = false
+                typing = true
+                name("")
+              }
+            }
+          }
+          LaunchedEffect(typing) {
+            if (!typing || editing) return@LaunchedEffect
+            title.requestFocus()
+            keyboard?.show()
+          }
           AnimatedVisibility(
             visible = track.isNotBlank(),
             enter = expandVertically(tween(280, easing = Motion.EaseUi), expandFrom = Alignment.Top) + fadeIn(tween(160, delayMillis = 60)),
@@ -387,6 +439,9 @@ fun LogScreen(
                   haptics.performHapticFeedback(if (finished) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
                   finished = !finished
                 },
+                leadingIcon = if (finished) ({ Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(18.dp)) }) else null,
+                colors = accentChipColors(),
+                border = null,
                 label = { Text("Finished it") },
               )
             }
@@ -415,8 +470,6 @@ fun LogScreen(
           val custom = minutes?.takeIf { it !in chips }
           // Filled in the accent like Log, chosen or not: the label says which. It opens a dialog rather
           // than toggling, so TalkBack hears a button, not a checkbox.
-          val accent = MaterialTheme.colorScheme.primary
-          val onAccent = MaterialTheme.colorScheme.onPrimary
           FilterChip(
             selected = custom != null,
             onClick = { typingMinutes = true },
@@ -425,7 +478,7 @@ fun LogScreen(
               onClick(label = "Type the minutes") { typingMinutes = true; true }
               if (custom != null) stateDescription = "Selected"
             },
-            colors = FilterChipDefaults.filterChipColors(containerColor = accent, labelColor = onAccent, selectedContainerColor = accent, selectedLabelColor = onAccent),
+            colors = accentChipColors(),
             border = null,
             label = { Text(custom?.let { "$it min" } ?: "Custom") },
           )
@@ -474,7 +527,7 @@ fun LogScreen(
                 }
                 TextAction("Add a topic", onClick = { addingExtra = true })
               }
-              Field(track, { track = it }, label = "Course or book", keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words), singleLine = true, modifier = Modifier.fillMaxWidth())
+              Field(track, { track = it }, label = "Course or book", keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), singleLine = true, modifier = Modifier.fillMaxWidth())
               Field(module, { module = it }, label = "Module or chapter", keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), singleLine = true, modifier = Modifier.fillMaxWidth())
             }
           }
@@ -594,6 +647,21 @@ fun LogScreen(
     )
   }
 }
+
+@Composable
+private fun BookItem(title: String, @DrawableRes icon: Int?, onClick: () -> Unit) =
+  DropdownMenuItem(
+    { Text(title, style = MaterialTheme.typography.bodyLarge) },
+    onClick,
+    trailingIcon = icon?.let { { Icon(painterResource(it), contentDescription = if (it == R.drawable.ic_check) "Chosen" else null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary) } },
+    // In line with the field's own text and chevron.
+    contentPadding = PaddingValues(start = 16.dp, end = 14.dp),
+  )
+
+/** Filled in the accent like Log, chosen or not. */
+@Composable
+private fun accentChipColors() =
+  MaterialTheme.colorScheme.run { FilterChipDefaults.filterChipColors(containerColor = primary, labelColor = onPrimary, selectedContainerColor = primary, selectedLabelColor = onPrimary, selectedLeadingIconColor = onPrimary) }
 
 /**
  * Five squares, 1 to 5, each in the heatmap colour its score will leave: the square tapped here is

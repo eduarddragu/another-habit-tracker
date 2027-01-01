@@ -213,8 +213,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
           val logged =
             if (yesterday || status.summary.dayOpen) {
               val last = status.recent.firstOrNull { it.type == EntryType.SESSION }?.minutes
-              // "Just 2 min" on the last call says its own minutes.
-              val minutes = intent.getIntExtra(EXTRA_MINUTES, 0).takeIf { it > 0 } ?: SessionTimer.doneMinutes(last, status.habit.kind, status.habit.sessionMinutes)
+              val minutes = SessionTimer.doneMinutes(last, status.habit.kind, status.habit.sessionMinutes)
               val book = status.books?.current
               app.repository.logSessionIfMissing(Entry(habitId = habitId, day = if (yesterday) status.today.minusDays(1) else status.today, minutes = minutes, track = book?.title, module = book?.author))
             } else null
@@ -257,7 +256,6 @@ class NotificationActionReceiver : BroadcastReceiver() {
     const val EXTRA_HABIT_ID = "habit_id"
     const val EXTRA_ENTRY_ID = "entry_id"
     const val EXTRA_DAY = "day"
-    const val EXTRA_MINUTES = "minutes"
   }
 }
 

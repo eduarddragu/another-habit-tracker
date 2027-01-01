@@ -19,10 +19,11 @@ data class BookRead(
 )
 
 /**
- * A reading habit's books: the one on the go (if any) and the read list, newest first. [restart]: the
+ * A reading habit's books: the one on the go (if any), the read list, newest first, and the [others]
+ * started and not finished, the last opened first. [restart]: the
  * habit's fresh start (also the end of a pause), so the days before it aren't held against the book.
  */
-data class Shelf(val current: BookRead?, val finished: List<BookRead>, val restart: LocalDate? = null)
+data class Shelf(val current: BookRead?, val finished: List<BookRead>, val others: List<BookRead> = emptyList(), val restart: LocalDate? = null)
 
 /** Which situation the reading card speaks to today. */
 enum class BookSituation {
@@ -108,8 +109,8 @@ object Books {
         else -> Unit
       }
     }
-    val current = open.values.maxWithOrNull(compareBy<Open> { it.lastRead }.thenBy { it.order })?.let { BookRead(it.title, it.author, it.started, it.lastRead, it.sessions, it.minutes) }
-    return Shelf(current, finished.sortedWith(compareByDescending<Pair<BookRead, Int>> { it.first.finished }.thenByDescending { it.second }).map { it.first })
+    val reading = open.values.sortedWith(compareByDescending<Open> { it.lastRead }.thenByDescending { it.order }).map { BookRead(it.title, it.author, it.started, it.lastRead, it.sessions, it.minutes) }
+    return Shelf(reading.firstOrNull(), finished.sortedWith(compareByDescending<Pair<BookRead, Int>> { it.first.finished }.thenByDescending { it.second }).map { it.first }, reading.drop(1))
   }
 
   /** The situation for [today]; [doneToday] is the habit's (a session without a book counts too), [daysOff] its days off. */

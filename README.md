@@ -42,7 +42,7 @@ Light and dark, both native. The light ones are here.
 
 Topics I already know can be marked as known, one at a time or a whole area at once. Reviews that are due show up first in the curriculum, weakest first. Studying for a certification (AWS Solutions Architect Associate, for now) swaps the daily topic for the exam: a countdown to its date, the same log every day, and passing it marks its topics as known. Meditation gets one small practice a day too, in three short steps.
 
-**Keeps a reading list.** Twenty minutes of a paper book a day. Each session is logged with the book I'm on, "Finished it" closes it, and the habit's page keeps the shelf: what I'm reading and everything I've finished.
+**Keeps a reading list.** Twenty minutes of a paper book a day. Each session is logged with the book I'm on, "Finished it" closes it, and the habit's page keeps the shelf: what I'm reading and everything I've finished. With more than one book at a time, the log lets me pick from the ones on the go.
 
 **Gets pushier.** Each habit has its own reminder times, and each reminder is a bit less polite than the last. The last call puts the streak on the line, with its own sound. Logging the habit makes the rest of the day quiet. Weekdays and weekends can have different times. A habit can also hang on something I already do: the first reminder then says "After lunch, 20 minutes with your book."
 
@@ -53,7 +53,7 @@ Topics I already know can be marked as known, one at a time or a whole area at o
 | Later | "Haven't seen you study today. Backup and restore, remember?" |
 | Last call | "Throwing away 12 days for a night on the couch? Reading." |
 
-From the notification I can log, open a linked app (a meditation app, say), or say "On it" to silence the reminders for two hours. Not the last call, though: that one offers the least that counts instead (a page, two minutes), so a bad day doesn't need a freeze.
+From the notification I can log, open a linked app (a meditation app, say), or say "On it" to silence the reminders for two hours. Not the last call, though: that one says the least that counts (a page, two minutes), so a bad day doesn't need a freeze.
 
 **Guards the streak.** The streak is the biggest number on the screen, with this week under it. One freeze a week covers a missed day. A session finished after midnight still lands on the right day. After eight weeks a GitHub-style heatmap shows up, and on Monday morning a short recap closes the week before.
 

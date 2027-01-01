@@ -155,7 +155,7 @@ object Notifications {
         .setCategory(NotificationCompat.CATEGORY_REMINDER)
         .setPriority(if (tone == Tone.LAST_CALL) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
     // At most three buttons show. Study: Log and On it. A habit without a score (meditation): Done,
-    // its app and On it (on the last call, the least that counts instead); tapping the notification itself opens the log form.
+    // its app and On it (not on the last call); tapping the notification itself opens the log form.
     if (!preview) {
       if (habit.kind == HabitKind.STUDY) builder.addAction(0, "Log", logIntent)
       // A habit without a score (meditation) can be marked done right here, without opening the app.
@@ -163,10 +163,6 @@ object Notifications {
       openAppIntent(context, habit)?.let { (label, intent) -> builder.addAction(0, "Open $label", intent) }
       // Already on it: the reminders in between keep quiet for a while. Never offered on the last call.
       if (tone != Tone.LAST_CALL) builder.addAction(0, "On it", actionIntent(context, habit.id, NotificationActionReceiver.ACTION_ON_IT, requestOffset = 400_000))
-      else if (habit.kind == HabitKind.SIMPLE) {
-        val least = habit.sessionKind.leastMinutes
-        builder.addAction(0, "Just $least min", actionIntent(context, habit.id, NotificationActionReceiver.ACTION_DONE, requestOffset = 500_000, day = day, minutes = least))
-      }
     }
     post(manager, if (preview) PREVIEW_ID_BASE + notificationId(habit.id) else notificationId(habit.id), builder)
   }
@@ -358,15 +354,14 @@ object Notifications {
 
   private fun notificationId(habitId: Long) = habitId.toInt()
 
-  private fun actionIntent(context: Context, habitId: Long, action: String, requestOffset: Int, day: LocalDate? = null, minutes: Int? = null): PendingIntent =
+  private fun actionIntent(context: Context, habitId: Long, action: String, requestOffset: Int, day: LocalDate? = null): PendingIntent =
     PendingIntent.getBroadcast(
       context,
       requestOffset + habitId.toInt(),
       Intent(context, NotificationActionReceiver::class.java)
         .setAction(action)
         .putExtra(NotificationActionReceiver.EXTRA_HABIT_ID, habitId)
-        .apply { day?.let { putExtra(NotificationActionReceiver.EXTRA_DAY, it.toEpochDay()) } }
-        .apply { minutes?.let { putExtra(NotificationActionReceiver.EXTRA_MINUTES, it) } },
+        .apply { day?.let { putExtra(NotificationActionReceiver.EXTRA_DAY, it.toEpochDay()) } },
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
