@@ -40,6 +40,17 @@ class BooksTest {
   }
 
   @Test
+  fun twoBooksAtOnceBothStayOnTheShelf() {
+    val sessions = listOf(read(5, "Dune", 20, "Frank Herbert"), read(4, "Invisible Cities"), read(3, "Emma"), read(1, "Dune"))
+    val shelf = Books.shelf(sessions)
+    assertEquals("Dune", shelf.current!!.title)
+    assertEquals("the last opened first", listOf("Emma", "Invisible Cities"), shelf.others.map { it.title })
+    val later = Books.shelf(sessions + finished(0, "Emma"))
+    assertEquals("finished, it leaves the ones to pick from", listOf("Invisible Cities"), later.others.map { it.title })
+    assertEquals("Dune", later.current!!.title)
+  }
+
+  @Test
   fun aFinishedBookMovesToTheListNewestFirst() {
     val shelf =
       Books.shelf(

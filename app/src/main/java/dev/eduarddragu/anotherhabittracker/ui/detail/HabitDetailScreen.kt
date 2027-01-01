@@ -531,14 +531,14 @@ private fun TodaysBook(status: HabitStatus, book: BookDay, onLog: () -> Unit, on
   }
 }
 
-/** The read list: the book on the go (with a way to call it finished), then every book finished, newest first. */
+/** The read list: the books on the go, the last opened first (each with a way to call it finished), then every book finished, newest first. */
 @Composable
 private fun BookList(shelf: Shelf, onFinish: (BookRead) -> Unit, modifier: Modifier = Modifier) {
   val muted = MaterialTheme.colorScheme.onSurfaceVariant
   Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     SectionLabel("Books")
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-      shelf.current?.let { book ->
+      (listOfNotNull(shelf.current) + shelf.others).forEach { book ->
         Column {
           Row(Modifier.fillMaxWidth()) {
             Text(book.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).alignByBaseline())

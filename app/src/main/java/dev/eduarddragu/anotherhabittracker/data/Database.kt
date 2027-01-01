@@ -229,7 +229,7 @@ class AddReading : AutoMigrationSpec {
 }
 
 /**
- * Schema 6 changes no table: it adds Chores, 15 minutes a day of putting the place right (see domain
+ * Schema 6 changes no table: it adds Chores, ten minutes a day of putting the place right (see domain
  * Chores), with the same reminders every day. Added once, like Reading; a fresh install gets it from
  * [HabitRepository.seedIfEmpty].
  */
@@ -295,5 +295,5 @@ val CHORES =
     kind = HabitKind.SIMPLE,
     reminderTimes = "09:00,13:00,18:00",
     icon = HabitIcon.HOUSE.name,
-    sessionMinutes = 15,
+    sessionMinutes = 10,
   )

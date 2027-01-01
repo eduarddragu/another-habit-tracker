@@ -88,8 +88,10 @@ fun Field(
   keyboardActions: KeyboardActions = KeyboardActions.Default,
   singleLine: Boolean = false,
   minLines: Int = 1,
+  readOnly: Boolean = false,
   isError: Boolean = false,
   suffix: (@Composable () -> Unit)? = null,
+  trailingIcon: (@Composable () -> Unit)? = null,
   supportingText: (@Composable () -> Unit)? = null,
 ) =
   OutlinedTextField(
@@ -98,12 +100,14 @@ fun Field(
     modifier,
     label = { Text(label) },
     suffix = suffix,
+    trailingIcon = trailingIcon,
     supportingText = supportingText,
     isError = isError,
     keyboardOptions = keyboardOptions,
     keyboardActions = keyboardActions,
     singleLine = singleLine,
     minLines = minLines,
+    readOnly = readOnly,
     shape = MaterialTheme.shapes.medium,
   )
 

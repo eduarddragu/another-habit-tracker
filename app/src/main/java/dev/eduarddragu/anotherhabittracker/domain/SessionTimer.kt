@@ -16,7 +16,7 @@ enum class SessionPhase {
 
 /**
  * What a session is for: it sets the lines under the planet and how its end sounds, and the least that
- * counts on a bad day ([leastMinutes], said by [least]), offered from the last call on.
+ * counts on a bad day ([leastMinutes], said by [least]), from the last call on.
  */
 enum class SessionKind(val leastMinutes: Int, val least: String) {
   STUDY(5, "No energy left? One question counts."),
@@ -167,7 +167,7 @@ object SessionTimer {
 
   /**
    * The least a session must run to count: what counts on a bad day ([SessionKind.leastMinutes], the
-   * same the last call offers), or half the planned length when that's shorter (a five-minute meditation ended at 4:55 still counts). At least a minute.
+   * same the last call says), or half the planned length when that's shorter (a five-minute meditation ended at 4:55 still counts). At least a minute.
    */
   fun minimumMinutes(plannedMillis: Long, kind: SessionKind): Int = minOf(kind.leastMinutes, maxOf(1, (plannedMillis / 60_000 / 2).toInt()))
 
